@@ -1,7 +1,6 @@
 # Compiled binaries and object files
 *.o
 *.obj
-*.exe
 *.out
 *.app
 build/
