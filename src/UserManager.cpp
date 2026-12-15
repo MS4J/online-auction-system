@@ -1,18 +1,8 @@
-// ============================================================================
-// File: src/UserManager.cpp
-// Project: Online Auction Management System (CS-222 DSA Semester Project)
-// Feature: Feature 1 — User Registration, Login & Role Management
-// DSA Concepts:
-//   - Custom Hash Map with Separate Chaining (UserHashNode linked lists)
-//   - Polynomial Rolling Hash (base 31, prime table size 101)
-// ============================================================================
-
 #include "UserManager.h"
 #include <cctype>
 
 using namespace std;
 
-// Helper to trim leading and trailing spaces from a string
 static string trimWhitespace(const string& text) {
     size_t start = 0;
     while (start < text.length() && isspace((unsigned char)text[start])) {
@@ -27,7 +17,6 @@ static string trimWhitespace(const string& text) {
     return text.substr(start, end - start);
 }
 
-// Helper to trim and convert a string to lowercase (for usernames & security answers)
 static string normalizeText(const string& text) {
     string trimmed = trimWhitespace(text);
     for (size_t i = 0; i < trimmed.length(); i++) {
@@ -35,10 +24,6 @@ static string normalizeText(const string& text) {
     }
     return trimmed;
 }
-
-// ============================================================================
-// Constructor & Destructor
-// ============================================================================
 
 UserManager::UserManager(int bucketCount)
     : buckets_(nullptr),
@@ -57,10 +42,6 @@ UserManager::~UserManager() {
     buckets_ = nullptr;
 }
 
-// ============================================================================
-// Private Hashing & Normalization Helpers
-// ============================================================================
-
 string UserManager::normalizeUsername(const string& username) const {
     return normalizeText(username);
 }
@@ -77,10 +58,6 @@ int UserManager::hashUsername(const string& username) const {
     return (int)hash;
 }
 
-// ============================================================================
-// Lifecycle & Default Admin Seeding
-// ============================================================================
-
 void UserManager::clear() {
     for (int i = 0; i < bucketCount_; i++) {
         UserHashNode* current = buckets_[i];
@@ -96,7 +73,6 @@ void UserManager::clear() {
 }
 
 void UserManager::ensureDefaultAdmin() {
-    // Check if an admin account already exists in the hash table
     for (int i = 0; i < bucketCount_; i++) {
         UserHashNode* current = buckets_[i];
         while (current != nullptr) {
@@ -107,7 +83,6 @@ void UserManager::ensureDefaultAdmin() {
         }
     }
 
-    // Seed default System Administrator if none exists
     if (!usernameExists("admin")) {
         registerUser("admin",
                      "admin123",
@@ -120,10 +95,6 @@ void UserManager::ensureDefaultAdmin() {
                      nullptr);
     }
 }
-
-// ============================================================================
-// Registration, Loading, Login & Password Recovery
-// ============================================================================
 
 bool UserManager::registerUser(const string& username,
                                const string& password,
@@ -165,7 +136,6 @@ bool UserManager::registerUser(const string& username,
         return false;
     }
 
-    // O(1) average uniqueness check via Hash Map
     if (usernameExists(cleanUsername)) {
         if (outError != nullptr) {
             *outError = "Username '" + cleanUsername + "' is already taken.";
@@ -182,7 +152,7 @@ bool UserManager::registerUser(const string& username,
                  cleanSecA,
                  role,
                  UserStatus::ACTIVE,
-                 role == UserRole::ADMIN, // Admins are auto-verified
+                 role == UserRole::ADMIN,
                  100.0);
 
     int bucketIdx = hashUsername(cleanUsername);
@@ -285,10 +255,6 @@ bool UserManager::recoverPassword(const string& username,
     return true;
 }
 
-// ============================================================================
-// Fast Lookups
-// ============================================================================
-
 User* UserManager::findByUsername(const string& username) {
     string target = normalizeUsername(username);
     if (target.empty()) {
@@ -359,10 +325,6 @@ bool UserManager::usernameExists(const string& username) const {
     return findByUsername(username) != nullptr;
 }
 
-// ============================================================================
-// Admin User Management & Trust Score Updates
-// ============================================================================
-
 bool UserManager::verifyUser(int userId) {
     User* user = findById(userId);
     if (user == nullptr) {
@@ -375,7 +337,7 @@ bool UserManager::verifyUser(int userId) {
 bool UserManager::suspendUser(int userId) {
     User* user = findById(userId);
     if (user == nullptr || user->role == UserRole::ADMIN) {
-        return false; // Administrators cannot be suspended
+        return false;
     }
     user->status = UserStatus::SUSPENDED;
     return true;
@@ -398,7 +360,7 @@ bool UserManager::deleteUser(int userId, string* outError) {
         return false;
     }
 
-    // Count total admins so the last remaining Admin cannot be deleted
+    // Keep at least one admin account in the system.
     int adminCount = 0;
     for (int i = 0; i < bucketCount_; i++) {
         UserHashNode* cur = buckets_[i];
@@ -424,7 +386,6 @@ bool UserManager::deleteUser(int userId, string* outError) {
                     return false;
                 }
 
-                // Unlink node from singly linked bucket chain
                 if (prev == nullptr) {
                     buckets_[i] = current->next;
                 } else {
@@ -459,10 +420,6 @@ bool UserManager::updateTrustScore(int userId, double newTrustScore) {
     return true;
 }
 
-// ============================================================================
-// Metadata & Persistence Exports
-// ============================================================================
-
 int UserManager::getUserCount() const {
     return userCount_;
 }
@@ -487,7 +444,7 @@ int UserManager::exportAllUsers(User*& outUsers) const {
         }
     }
 
-    // In-place Insertion Sort by ascending userId so reports & users.txt stay ordered
+    // Sort by user ID so saved files and reports stay in order.
     for (int i = 1; i < writeIdx; i++) {
         User key = outUsers[i];
         int j = i - 1;

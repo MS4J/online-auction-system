@@ -1,19 +1,8 @@
-// ============================================================================
-// File: src/CategoryTree.cpp
-// Project: Online Auction Management System (CS-222 DSA Semester Project)
-// Feature: Feature 2 — Auction Item Listing & Category Hierarchy
-// DSA Concepts:
-//   - General N-ary Tree (First-Child / Next-Sibling pointer representation)
-//   - Recursion (search, pre-order traversal, subtree ID collection, node
-//     counting, tree height, and post-order memory cleanup)
-// ============================================================================
-
 #include "CategoryTree.h"
 #include <cctype>
 
 using namespace std;
 
-// Helper to trim leading and trailing whitespace
 static string trimCategoryText(const string& text) {
     size_t start = 0;
     while (start < text.length() && isspace((unsigned char)text[start])) {
@@ -26,7 +15,6 @@ static string trimCategoryText(const string& text) {
     return text.substr(start, end - start);
 }
 
-// Helper to trim and lowercase a category name
 static string toLowerCase(const string& text) {
     string out = trimCategoryText(text);
     for (size_t i = 0; i < out.length(); i++) {
@@ -35,7 +23,6 @@ static string toLowerCase(const string& text) {
     return out;
 }
 
-// Appends childNode at the end of parentNode's child chain to keep insertion order
 static void attachChildNode(CategoryNode* parentNode, CategoryNode* childNode) {
     childNode->parent = parentNode;
     childNode->nextSibling = nullptr;
@@ -49,10 +36,6 @@ static void attachChildNode(CategoryNode* parentNode, CategoryNode* childNode) {
     }
     tail->nextSibling = childNode;
 }
-
-// ============================================================================
-// Constructor & Destructor
-// ============================================================================
 
 CategoryTree::CategoryTree()
     : root_(nullptr),
@@ -69,16 +52,7 @@ CategoryTree::~CategoryTree() {
     categoryCount_ = 0;
 }
 
-// ============================================================================
-// Private Recursive Helpers
-//
-// IMPORTANT LCRS INVARIANT:
-//   In a First-Child / Next-Sibling tree, `node->nextSibling` is a SIBLING of
-//   `node`, NOT part of `node`'s subtree. Every subtree-scoped recursion loops
-//   across `node->firstChild` -> `child->nextSibling` so siblings of a target
-//   subtree root are never mistakenly included or deleted.
-// ============================================================================
-
+// Subtree functions only walk firstChild -> nextSibling so sibling branches are not included.
 CategoryNode* CategoryTree::findByIdRecursive(CategoryNode* node,
                                               int categoryId) const {
     if (node == nullptr) {
@@ -124,7 +98,6 @@ void CategoryTree::formatTreeRecursive(const CategoryNode* node,
         return;
     }
 
-    // Print non-root category with indentation proportional to its tree depth
     if (node->data.categoryId != 0) {
         for (int i = 0; i < depth; i++) {
             outFormatted += "    ";
@@ -201,7 +174,7 @@ int CategoryTree::heightRecursive(const CategoryNode* node) const {
         }
     }
 
-    // Virtual root (id == 0) does not add an extra visible level
+    // Virtual root (id 0) does not count as a visible level.
     return (node->data.categoryId == 0) ? maxChildHeight : (1 + maxChildHeight);
 }
 
@@ -210,7 +183,7 @@ void CategoryTree::destroySubtreeRecursive(CategoryNode* node) {
         return;
     }
 
-    // Post-order cleanup: recursively free all children before deleting node
+    // Delete all children before deleting the node itself.
     CategoryNode* child = node->firstChild;
     while (child != nullptr) {
         CategoryNode* nextChild = child->nextSibling;
@@ -219,10 +192,6 @@ void CategoryTree::destroySubtreeRecursive(CategoryNode* node) {
     }
     delete node;
 }
-
-// ============================================================================
-// Tree Mutation & Default Seeding
-// ============================================================================
 
 void CategoryTree::clear() {
     if (root_ != nullptr) {
@@ -284,7 +253,6 @@ int CategoryTree::addCategory(int parentCategoryId,
         return -1;
     }
 
-    // Prevent duplicate sibling names under the same parent
     string cleanLower = toLowerCase(cleanName);
     for (CategoryNode* sibling = parentNode->firstChild; sibling != nullptr; sibling = sibling->nextSibling) {
         if (toLowerCase(sibling->data.name) == cleanLower) {
@@ -347,7 +315,6 @@ bool CategoryTree::removeCategorySubtree(int categoryId, string* outError) {
         return false;
     }
 
-    // Unlink target from its parent's child chain
     CategoryNode* parent = target->parent;
     if (parent->firstChild == target) {
         parent->firstChild = target->nextSibling;
@@ -371,10 +338,6 @@ bool CategoryTree::removeCategorySubtree(int categoryId, string* outError) {
     }
     return true;
 }
-
-// ============================================================================
-// Recursive Lookups, Formatting & Exports
-// ============================================================================
 
 const CategoryNode* CategoryTree::getRoot() const {
     return root_;
