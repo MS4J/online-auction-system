@@ -1,13 +1,3 @@
-// ============================================================================
-// File: src/FileStorage.cpp
-// Project: Online Auction Management System (CS-222 DSA Semester Project)
-// Feature: Feature 8 — Persistent File Storage & System Reporting
-// DSA Concepts:
-//   - File Handling (<fstream>) with pipe-delimited ('|') record serialization
-//   - Custom Dynamic Array growth for deserialized Bid, Transaction,
-//     Notification, and AuditLogEntry tables (zero STL containers)
-// ============================================================================
-
 #include "FileStorage.h"
 #include <filesystem>
 #include <fstream>
@@ -16,7 +6,6 @@
 
 using namespace std;
 
-// Ensures output directory exists before writing files
 static void ensureDirectoryExists(const string& dirPath) {
     if (dirPath.empty()) {
         return;
@@ -25,14 +14,12 @@ static void ensureDirectoryExists(const string& dirPath) {
     filesystem::create_directories(dirPath, ec);
 }
 
-// Formats a double with 2 decimal places for clean monetary records
 static string formatMoney(double value) {
     ostringstream oss;
     oss << fixed << setprecision(2) << value;
     return oss.str();
 }
 
-// Safe string -> int parser
 static bool parseIntStrict(const string& s, int& outVal) {
     try {
         outVal = stoi(s);
@@ -42,7 +29,6 @@ static bool parseIntStrict(const string& s, int& outVal) {
     }
 }
 
-// Safe string -> long long parser
 static bool parseLongLongStrict(const string& s, long long& outVal) {
     try {
         outVal = stoll(s);
@@ -52,7 +38,6 @@ static bool parseLongLongStrict(const string& s, long long& outVal) {
     }
 }
 
-// Safe string -> double parser
 static bool parseDoubleStrict(const string& s, double& outVal) {
     try {
         outVal = stod(s);
@@ -62,12 +47,10 @@ static bool parseDoubleStrict(const string& s, double& outVal) {
     }
 }
 
-// Parses "1" / "true" as true, anything else as false
 static bool parseBoolToken(const string& s) {
     return (s == "1" || s == "true" || s == "TRUE");
 }
 
-// Looks up a category ID by name, returning fallbackId if not found
 static int findCategoryIdOrDefault(const CategoryTree& tree,
                                    const string& catName,
                                    int fallbackId) {
@@ -78,7 +61,6 @@ static int findCategoryIdOrDefault(const CategoryTree& tree,
     return fallbackId;
 }
 
-// Manual dynamic array append helper (zero STL <vector>)
 template <typename T>
 static void appendDynamicRecord(T*& buffer, int& count, int& capacity, const T& item) {
     if (count >= capacity) {
@@ -93,10 +75,6 @@ static void appendDynamicRecord(T*& buffer, int& count, int& capacity, const T& 
     }
     buffer[count++] = item;
 }
-
-// ============================================================================
-// Constructor & Path Helpers
-// ============================================================================
 
 FileStorage::FileStorage(const string& dataDirectory)
     : dataDir_(dataDirectory.empty() ? "data" : dataDirectory) {}
@@ -127,7 +105,7 @@ int FileStorage::splitPipeLine(const string& line,
         return 0;
     }
 
-    // Strip trailing '\r' so Windows CRLF and Unix LF parse identically
+    // Remove trailing CR so Windows and Unix line endings both work.
     string cleanLine = line;
     if (!cleanLine.empty() && cleanLine[cleanLine.length() - 1] == '\r') {
         cleanLine.erase(cleanLine.length() - 1);
@@ -147,20 +125,13 @@ int FileStorage::splitPipeLine(const string& line,
         outFields[fieldCount++] = cleanLine.substr(start, delimPos - start);
         start = delimPos + 1;
         if (start == cleanLine.length() && fieldCount < maxFields) {
-            // Preserve trailing empty field when line ends with '|'
+            // Keep trailing empty field if line ends with '|'.
             outFields[fieldCount++] = "";
             break;
         }
     }
     return fieldCount;
 }
-
-// ============================================================================
-// 1. Users Persistence (data/users.txt)
-// Schema (11 fields):
-//   userId|username|password|fullName|email|securityQuestion|securityAnswer|
-//   role|status|isVerified|trustScore
-// ============================================================================
 
 bool FileStorage::saveUsers(const UserManager& userManager,
                             string* outError) const {
@@ -240,12 +211,6 @@ bool FileStorage::loadUsers(UserManager& userManager,
     return true;
 }
 
-// ============================================================================
-// 2. Categories Persistence (data/categories.txt)
-// Schema (4 fields, saved in pre-order so parents appear before children):
-//   categoryId|parentCategoryId|name|description
-// ============================================================================
-
 bool FileStorage::saveCategories(const CategoryTree& categoryTree,
                                  string* outError) const {
     ensureDirectoryExists(dataDir_);
@@ -306,14 +271,6 @@ bool FileStorage::loadCategories(CategoryTree& categoryTree,
     }
     return true;
 }
-
-// ============================================================================
-// 3. Auction Items Persistence (data/items.txt)
-// Schema (16 fields):
-//   itemId|title|description|categoryId|categoryName|sellerId|sellerUsername|
-//   basePrice|currentHighestBid|leadingBidderId|leadingBidderUsername|
-//   bidCount|createdAt|closingTime|status|isFeatured
-// ============================================================================
 
 bool FileStorage::saveItems(const ItemCatalog& itemCatalog,
                             string* outError) const {
@@ -402,10 +359,6 @@ bool FileStorage::loadItems(ItemCatalog& itemCatalog,
     return true;
 }
 
-// ============================================================================
-// 4. Unified Subsystem Convenience Wrappers (BidHistory, BiddingEngine, Notifications)
-// ============================================================================
-
 bool FileStorage::saveBidState(const BidHistory& bidHistory,
                                string* outError) const {
     Bid* bids = nullptr;
@@ -435,7 +388,7 @@ bool FileStorage::loadBidState(BidHistory& bidHistory,
     }
     delete[] bids;
 
-    // Reload audit logs bottom-to-top so LinkedListStack keeps exact LIFO order
+    // Push audit logs in reverse so the newest log stays on top of the stack.
     AuditLogEntry* logs = nullptr;
     int logCount = loadAuditLogs(logs, nullptr);
     for (int i = logCount - 1; i >= 0; i--) {
@@ -465,10 +418,6 @@ bool FileStorage::loadNotificationState(NotificationQueue& notificationQueue,
     delete[] notifications;
     return (count >= 0);
 }
-
-// ============================================================================
-// 5. Raw Record Array Persistence (bids, transactions, notifications, audit_logs)
-// ============================================================================
 
 bool FileStorage::saveBids(const Bid* bids,
                            int count,
@@ -753,10 +702,6 @@ int FileStorage::loadAuditLogs(AuditLogEntry*& outLogs,
     return count;
 }
 
-// ============================================================================
-// 6. First-Run Bootstrap & Demo Data Seeding
-// ============================================================================
-
 void FileStorage::initializeOrSeedCoreData(UserManager& userManager,
                                            CategoryTree& categoryTree,
                                            ItemCatalog& itemCatalog) const {
@@ -771,7 +716,7 @@ void FileStorage::initializeOrSeedCoreData(UserManager& userManager,
         saveCategories(categoryTree);
     }
 
-    // Seed sample Sellers & Bidders if only the default Admin exists
+    // Add sample users if only the default admin exists.
     if (!loadedUsers || userManager.getUserCount() <= 1) {
         User seller1, seller2;
         userManager.registerUser("ali_seller", "pass1234", "Ali Khan",

@@ -1,23 +1,8 @@
-// ============================================================================
-// File: src/ItemCatalog.cpp
-// Project: Online Auction Management System (CS-222 DSA Semester Project)
-// Features:
-//   - Feature 2: Auction Item Listing Management
-//   - Feature 5: Item Search, Filtering & Multi-Criteria Sorting
-// DSA Concepts:
-//   - Custom Dynamic Resizing Array (AuctionItem* items_)
-//   - Custom Separate-Chaining Hash Map (itemId -> arrayIndex, O(1) avg)
-//   - Custom Sorting: Merge Sort O(n log n), Insertion Sort O(n^2),
-//     Bubble Sort O(n^2) with early-exit optimization
-//   - Recursion: Recursive Merge Sort & Recursive Binary Search O(log n)
-// ============================================================================
-
 #include "ItemCatalog.h"
 #include <cctype>
 
 using namespace std;
 
-// Helper to trim leading and trailing spaces
 static string trimItemText(const string& text) {
     size_t start = 0;
     while (start < text.length() && isspace((unsigned char)text[start])) {
@@ -30,7 +15,6 @@ static string trimItemText(const string& text) {
     return text.substr(start, end - start);
 }
 
-// Returns current highest bid if item has bids, otherwise starting basePrice
 static double computeEffectivePrice(const AuctionItem& item) {
     if (item.bidCount > 0 && item.currentHighestBid >= item.basePrice) {
         return item.currentHighestBid;
@@ -38,7 +22,6 @@ static double computeEffectivePrice(const AuctionItem& item) {
     return item.basePrice;
 }
 
-// Linear check whether target exists in an int array
 static bool intArrayContains(const int* arr, int count, int target) {
     for (int i = 0; i < count; i++) {
         if (arr[i] == target) {
@@ -47,10 +30,6 @@ static bool intArrayContains(const int* arr, int count, int target) {
     }
     return false;
 }
-
-// ============================================================================
-// Constructor & Destructor
-// ============================================================================
 
 ItemCatalog::ItemCatalog(int initialCapacity, int bucketCount)
     : items_(nullptr),
@@ -76,10 +55,6 @@ ItemCatalog::~ItemCatalog() {
     count_ = 0;
     capacity_ = 0;
 }
-
-// ============================================================================
-// Private Dynamic Array & Hash Map Helpers
-// ============================================================================
 
 void ItemCatalog::resizeArray(int newCapacity) {
     if (newCapacity <= capacity_) {
@@ -156,10 +131,6 @@ void ItemCatalog::rebuildIndexTable() {
         putIndex(items_[i].itemId, i);
     }
 }
-
-// ============================================================================
-// Private Sorting & Searching Helpers
-// ============================================================================
 
 bool ItemCatalog::comesBefore(const AuctionItem& a,
                               const AuctionItem& b,
@@ -300,10 +271,6 @@ bool ItemCatalog::containsCaseInsensitive(const string& haystack,
     }
     return false;
 }
-
-// ============================================================================
-// Lifecycle & Seller CRUD
-// ============================================================================
 
 void ItemCatalog::clear() {
     clearIndexTable();
@@ -479,10 +446,6 @@ bool ItemCatalog::cancelListing(int itemId,
     return true;
 }
 
-// ============================================================================
-// Live Bidding & Lifecycle State Synchronization
-// ============================================================================
-
 bool ItemCatalog::updateHighestBidState(int itemId,
                                         double highestBid,
                                         int leadingBidderId,
@@ -517,10 +480,6 @@ bool ItemCatalog::setFeatured(int itemId, bool featured) {
     item->isFeatured = featured;
     return true;
 }
-
-// ============================================================================
-// Admin Moderation
-// ============================================================================
 
 bool ItemCatalog::flagListing(int itemId, string* outError) {
     AuctionItem* item = findById(itemId);
@@ -578,20 +537,15 @@ bool ItemCatalog::removeListingByAdmin(int itemId, string* outError) {
         return false;
     }
 
-    // Shift subsequent elements left to keep dynamic array contiguous
+    // Shift items left to fill the gap, then rebuild the hash index positions.
     for (int i = foundIdx; i < count_ - 1; i++) {
         items_[i] = items_[i + 1];
     }
     count_--;
 
-    // Rebuild hash index so shifted array positions stay accurate
     rebuildIndexTable();
     return true;
 }
-
-// ============================================================================
-// Fast Lookup, Search & Filtering
-// ============================================================================
 
 AuctionItem* ItemCatalog::findById(int itemId) {
     if (itemId <= 0) {
@@ -835,10 +789,6 @@ int ItemCatalog::binarySearchById(const AuctionItem* sortedByIdArr,
     return binarySearchByIdRecursive(sortedByIdArr, 0, n - 1, targetItemId);
 }
 
-// ============================================================================
-// 3 Custom Sorting Algorithms (Bubble Sort, Insertion Sort, Merge Sort)
-// ============================================================================
-
 void ItemCatalog::bubbleSort(AuctionItem* arr,
                              int n,
                              ItemSortField field,
@@ -858,7 +808,7 @@ void ItemCatalog::bubbleSort(AuctionItem* arr,
                 swapped = true;
             }
         }
-        // Early exit if already sorted (O(n) best case)
+        // Stop early if the array is already sorted.
         if (!swapped) {
             break;
         }
@@ -915,10 +865,6 @@ void ItemCatalog::sortItems(AuctionItem* arr,
             break;
     }
 }
-
-// ============================================================================
-// Metadata & Persistence Exports
-// ============================================================================
 
 int ItemCatalog::getItemCount() const {
     return count_;

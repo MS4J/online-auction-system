@@ -1,15 +1,3 @@
-// ============================================================================
-// File: src/BiddingEngine.cpp
-// Project: Online Auction Management System (CS-222 DSA Semester Project)
-// Feature: Feature 3 — Live Bidding & Real-Time Highest Bid Tracking
-// DSA Concepts:
-//   - Array-based Binary Max-Heap / Priority Queue (per auction item)
-//     * push():       O(log n) via siftUp
-//     * peekMax():    O(1)
-//     * extractMax(): O(log n) via siftDown
-//   - Separate-Chaining Hash Table (itemId -> MaxBidHeap*)
-// ============================================================================
-
 #include "BiddingEngine.h"
 #include <iomanip>
 #include <sstream>
@@ -21,10 +9,6 @@ static string formatBidAmount(double amount) {
     oss << fixed << setprecision(2) << amount;
     return oss.str();
 }
-
-// ============================================================================
-// MaxBidHeap (Array-Based Binary Max-Heap)
-// ============================================================================
 
 MaxBidHeap::MaxBidHeap(int initialCapacity)
     : heap_(nullptr),
@@ -57,7 +41,7 @@ bool MaxBidHeap::hasHigherPriority(const Bid& a, const Bid& b) const {
     if (a.amount != b.amount) {
         return a.amount > b.amount;
     }
-    // Earlier timestamp wins ties on equal bid amounts
+    // Earlier bid wins if amounts are equal.
     if (a.timestamp != b.timestamp) {
         return a.timestamp < b.timestamp;
     }
@@ -150,8 +134,7 @@ bool MaxBidHeap::removeBidById(int bidId, Bid* outRemovedBid) {
 
     size_--;
     if (foundIdx < size_) {
-        // Move last element into the removed slot and restore heap property
-        // in both directions (it may belong higher or lower in the tree).
+        // Move last bid into the removed slot and restore heap order.
         heap_[foundIdx] = heap_[size_];
         siftUp(foundIdx);
         siftDown(foundIdx);
@@ -170,10 +153,6 @@ bool MaxBidHeap::isEmpty() const {
 void MaxBidHeap::clear() {
     size_ = 0;
 }
-
-// ============================================================================
-// BiddingEngine (Hash Map of itemId -> MaxBidHeap*)
-// ============================================================================
 
 BiddingEngine::BiddingEngine(int bucketCount)
     : buckets_(nullptr),
@@ -288,7 +267,6 @@ bool BiddingEngine::placeBid(AuctionItem& item,
         return false;
     }
 
-    // Validate minimum bid threshold
     if (item.bidCount == 0) {
         if (amount < item.basePrice) {
             if (outError != nullptr) {
@@ -307,7 +285,7 @@ bool BiddingEngine::placeBid(AuctionItem& item,
         }
     }
 
-    // Record who was previously leading so an OUTBID alert can be sent
+    // Save previous leader so we can send an outbid alert.
     if (item.bidCount > 0 && item.leadingBidderId > 0 && item.leadingBidderId != bidderId) {
         outPreviousLeaderId = item.leadingBidderId;
     }
