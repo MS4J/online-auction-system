@@ -1,0 +1,15 @@
+# categoryId|parentCategoryId|name|description
+1|0|Electronics|Gadgets, computing, and consumer tech
+2|1|Laptops & Computers|Workstations, ultrabooks, and PCs
+3|1|Smartphones|Flagship and unlocked mobile devices
+4|1|Cameras & Audio|DSLR cameras, lenses, and headphones
+5|0|Vehicles|Cars, bikes, and automotive parts
+6|5|Cars|Sedans, SUVs, and classic cars
+7|5|Motorcycles|Sports bikes and cruisers
+8|0|Collectibles & Art|Rare coins, art, and antiques
+9|8|Rare Coins|Historical and commemorative coins
+10|8|Fine Art|Paintings, calligraphy, and sculptures
+11|8|Vintage Watches|Mechanical and collector timepieces
+12|0|Home & Living|Furniture and home appliances
+13|12|Furniture|Chairs, desks, and living room sets
+14|12|Home Appliances|Kitchen and smart home appliances
