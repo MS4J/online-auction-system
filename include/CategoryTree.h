@@ -10,43 +10,29 @@ struct CategoryNode {
     CategoryNode* firstChild;
     CategoryNode* nextSibling;
 
-    explicit CategoryNode(const CategoryInfo& info, CategoryNode* parentNode = nullptr)
-        : data(info),
-          parent(parentNode),
-          firstChild(nullptr),
-          nextSibling(nullptr) {}
+    CategoryNode(const CategoryInfo& info, CategoryNode* p = nullptr)
+        : data(info), parent(p), firstChild(nullptr), nextSibling(nullptr) {}
 };
 
-// General tree of categories using first-child and next-sibling pointers.
+// General N-ary Tree (First-Child / Next-Sibling) with recursive traversals.
 class CategoryTree {
 private:
-    CategoryNode* root_; // Virtual root (id = 0) holds all top-level categories.
+    CategoryNode* root_;
     int categoryCount_;
     int nextCategoryId_;
 
-    CategoryNode* findByIdRecursive(CategoryNode* node, int categoryId) const;
-    CategoryNode* findByNameRecursive(CategoryNode* node, const std::string& name) const;
-    void formatTreeRecursive(const CategoryNode* node,
-                             int depth,
-                             std::string& outFormatted) const;
-    void collectSubtreeIdsRecursive(const CategoryNode* node,
-                                    int* outIds,
-                                    int& writeIndex,
-                                    int maxCapacity) const;
-    void exportPreOrderRecursive(const CategoryNode* node,
-                                 CategoryInfo* outArray,
-                                 int& writeIndex,
-                                 int maxCapacity) const;
-    int countSubtreeNodesRecursive(const CategoryNode* node) const;
-    int heightRecursive(const CategoryNode* node) const;
-    void destroySubtreeRecursive(CategoryNode* node);
+    CategoryNode* findByIdRec(CategoryNode* node, int categoryId) const;
+    CategoryNode* findByNameRec(CategoryNode* node, const std::string& lowerName) const;
+    void formatTreeRec(const CategoryNode* node, int depth, std::string& out) const;
+    void collectIdsRec(const CategoryNode* node, int* outIds, int& idx) const;
+    void exportPreOrderRec(const CategoryNode* node, CategoryInfo* outArr, int& idx) const;
+    int countNodesRec(const CategoryNode* node) const;
+    int heightRec(const CategoryNode* node) const;
+    void destroySubtreeRec(CategoryNode* node);
 
 public:
     CategoryTree();
     ~CategoryTree();
-
-    CategoryTree(const CategoryTree&) = delete;
-    CategoryTree& operator=(const CategoryTree&) = delete;
 
     void clear();
     void seedDefaultCategories();
@@ -55,25 +41,17 @@ public:
                     const std::string& name,
                     const std::string& description = "",
                     std::string* outError = nullptr);
-
     bool insertLoadedCategory(const CategoryInfo& info);
     bool removeCategorySubtree(int categoryId, std::string* outError = nullptr);
 
-    const CategoryNode* getRoot() const;
     const CategoryNode* findCategoryById(int categoryId) const;
     const CategoryNode* findCategoryByName(const std::string& name) const;
-    bool categoryExists(int categoryId) const;
-
     std::string getCategoryPath(int categoryId) const;
     std::string formatCategoryTree() const;
-
-    // Collects categoryId and all subcategory IDs; caller must delete[] outCategoryIds.
     int getSubtreeCategoryIds(int categoryId, int*& outCategoryIds) const;
 
-    int getCategoryCount() const;
-    int getTreeHeight() const;
-    int getNextCategoryId() const;
-
+    int getCategoryCount() const { return categoryCount_; }
+    int getTreeHeight() const { return heightRec(root_); }
     int exportAllCategories(CategoryInfo*& outCategories) const;
 };
 

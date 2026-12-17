@@ -52,8 +52,7 @@ A console-based **Online Auction Management System** built from scratch in **C++
 │   ├── NotificationQueue.h   # Circular Array Queue + Linked-List Queue + Singly LL + Circular LL
 │   ├── TrustGraph.h          # Adjacency-List Graphs + Recursive DFS (Trust) + BFS (Recommendations)
 │   ├── FileStorage.h         # Pipe-delimited ('|') File I/O & demo data seeding
-│   └── AuctionApp.h          # Top-level application controller, console dashboards & reports
-├── src/                      # Matching C++17 implementations (using namespace std;) + main.cpp
+├── src/                      # Matching C++17 implementations & main.cpp (AuctionApp controller)
 ├── data/                     # Persistent text files (users, categories, items, bids, transactions, notifications, audit_logs)
 └── docs/                     # Project documentation, Coding Matrix, screenshots & final PDF
 ```
@@ -96,7 +95,7 @@ A console-based **Online Auction Management System** built from scratch in **C++
 
 ### Windows (PowerShell / MSYS2 MinGW `g++`)
 ```powershell
-g++ -std=c++17 -Wall -Wextra -Iinclude src/main.cpp src/UserManager.cpp src/CategoryTree.cpp src/ItemCatalog.cpp src/FileStorage.cpp src/BiddingEngine.cpp src/BidHistory.cpp src/NotificationQueue.cpp src/TrustGraph.cpp src/AuctionApp.cpp -o auction_app.exe
+g++ -std=c++17 -Wall -Wextra -Iinclude src/main.cpp src/UserManager.cpp src/CategoryTree.cpp src/ItemCatalog.cpp src/FileStorage.cpp src/BiddingEngine.cpp src/BidHistory.cpp src/NotificationQueue.cpp src/TrustGraph.cpp -o auction_app.exe
 .\auction_app.exe
 ```
 

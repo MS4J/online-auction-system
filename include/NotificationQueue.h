@@ -8,8 +8,7 @@ struct AlertQueueNode {
     Notification data;
     AlertQueueNode* next;
 
-    explicit AlertQueueNode(const Notification& notif)
-        : data(notif), next(nullptr) {}
+    AlertQueueNode(const Notification& n) : data(n), next(nullptr) {}
 };
 
 struct WatchlistNode {
@@ -17,8 +16,7 @@ struct WatchlistNode {
     int itemId;
     WatchlistNode* next;
 
-    WatchlistNode(int uId, int iId)
-        : userId(uId), itemId(iId), next(nullptr) {}
+    WatchlistNode(int uId, int iId) : userId(uId), itemId(iId), next(nullptr) {}
 };
 
 struct FeaturedTickerNode {
@@ -27,11 +25,11 @@ struct FeaturedTickerNode {
     double currentPrice;
     FeaturedTickerNode* next;
 
-    FeaturedTickerNode(int id, const std::string& itemTitle, double price)
-        : itemId(id), title(itemTitle), currentPrice(price), next(nullptr) {}
+    FeaturedTickerNode(int id, const std::string& t, double p)
+        : itemId(id), title(t), currentPrice(p), next(nullptr) {}
 };
 
-// Circular array queue for auctions waiting to close.
+// Circular Array Queue: holds expired item IDs waiting to be closed.
 class ClosingArrayQueue {
 private:
     int* itemIds_;
@@ -41,93 +39,64 @@ private:
     int capacity_;
 
     void resize(int newCapacity);
+    bool contains(int itemId) const;
 
 public:
-    explicit ClosingArrayQueue(int initialCapacity = 32);
+    ClosingArrayQueue();
     ~ClosingArrayQueue();
-
-    ClosingArrayQueue(const ClosingArrayQueue&) = delete;
-    ClosingArrayQueue& operator=(const ClosingArrayQueue&) = delete;
 
     bool enqueue(int itemId);
     bool dequeue(int& outItemId);
-    bool peek(int& outItemId) const;
-    bool contains(int itemId) const;
-
-    bool isEmpty() const;
-    int size() const;
-    void clear();
+    void clear() { frontIndex_ = rearIndex_ = count_ = 0; }
 };
 
-// Linked-list queue for delivering user alerts in order.
+// Linked-List Queue: FIFO alert delivery.
 class AlertLinkedListQueue {
 private:
     AlertQueueNode* front_;
     AlertQueueNode* rear_;
-    int count_;
 
 public:
-    AlertLinkedListQueue();
-    ~AlertLinkedListQueue();
-
-    AlertLinkedListQueue(const AlertLinkedListQueue&) = delete;
-    AlertLinkedListQueue& operator=(const AlertLinkedListQueue&) = delete;
+    AlertLinkedListQueue() : front_(nullptr), rear_(nullptr) {}
+    ~AlertLinkedListQueue() { clear(); }
 
     void enqueue(const Notification& notif);
     bool dequeue(Notification& outNotif);
-    bool peek(Notification& outNotif) const;
-
-    bool isEmpty() const;
-    int size() const;
     void clear();
 };
 
-// Singly linked list tracking which users are watching which items.
+// Singly Linked List: maps users to watched items.
 class WatchlistSinglyList {
 private:
     WatchlistNode* head_;
     int count_;
 
 public:
-    WatchlistSinglyList();
-    ~WatchlistSinglyList();
-
-    WatchlistSinglyList(const WatchlistSinglyList&) = delete;
-    WatchlistSinglyList& operator=(const WatchlistSinglyList&) = delete;
+    WatchlistSinglyList() : head_(nullptr), count_(0) {}
+    ~WatchlistSinglyList() { clear(); }
 
     bool add(int userId, int itemId);
     bool remove(int userId, int itemId);
     int removeAllForItem(int itemId);
-    bool contains(int userId, int itemId) const;
-
     int getItemsForUser(int userId, int*& outItemIds) const;
     int getWatchersForItem(int itemId, int*& outUserIds) const;
-
-    int size() const;
     void clear();
 };
 
-// Circular linked list for rotating featured items.
+// Circular Linked List: rotates featured auction banners.
 class FeaturedCircularList {
 private:
-    FeaturedTickerNode* tail_; // tail_->next points to the head node.
+    FeaturedTickerNode* tail_; // tail_->next points to head
     FeaturedTickerNode* cursor_;
     int count_;
 
 public:
-    FeaturedCircularList();
-    ~FeaturedCircularList();
-
-    FeaturedCircularList(const FeaturedCircularList&) = delete;
-    FeaturedCircularList& operator=(const FeaturedCircularList&) = delete;
+    FeaturedCircularList() : tail_(nullptr), cursor_(nullptr), count_(0) {}
+    ~FeaturedCircularList() { clear(); }
 
     void upsertFeatured(int itemId, const std::string& title, double currentPrice);
     bool removeFeatured(int itemId);
     bool getNextBanner(int& outItemId, std::string& outBanner);
-    int getRotatingSnapshot(int maxItems, std::string*& outBanners) const;
-
-    bool isEmpty() const;
-    int size() const;
     void clear();
 };
 
@@ -143,48 +112,32 @@ private:
     int inboxCapacity_;
     int nextNotificationId_;
 
-    void resizeInbox(int newCapacity);
     void appendToInbox(const Notification& notif);
 
 public:
     NotificationQueue();
     ~NotificationQueue();
 
-    NotificationQueue(const NotificationQueue&) = delete;
-    NotificationQueue& operator=(const NotificationQueue&) = delete;
-
     void clear();
 
-    bool enqueueClosingAuction(int itemId);
-    bool dequeueClosingAuction(int& outItemId);
-    bool hasPendingClosings() const;
-    int getPendingClosingCount() const;
+    bool enqueueClosingAuction(int itemId) { return closingQueue_.enqueue(itemId); }
+    bool dequeueClosingAuction(int& outItemId) { return closingQueue_.dequeue(outItemId); }
 
-    int enqueueNotification(int recipientUserId,
-                            int relatedItemId,
-                            NotificationType type,
-                            const std::string& message);
-
+    int enqueueNotification(int recipientUserId, int relatedItemId, NotificationType type, const std::string& message);
     int dispatchPendingNotifications();
-
-    // Array-returning methods allocate output arrays that the caller must delete[].
-    int getUnreadForUser(int userId,
-                         Notification*& outNotifications,
-                         bool markAsRead = true);
-
+    int getUnreadForUser(int userId, Notification*& outNotifications, bool markAsRead = true);
     int getAllForUser(int userId, Notification*& outNotifications) const;
     int getUnreadCountForUser(int userId) const;
 
-    bool addToWatchlist(int userId, int itemId);
-    bool removeFromWatchlist(int userId, int itemId);
-    int clearWatchersForItem(int itemId);
-    int getWatchlistItems(int userId, int*& outItemIds) const;
-    int getWatchersForItem(int itemId, int*& outUserIds) const;
+    bool addToWatchlist(int userId, int itemId) { return watchlist_.add(userId, itemId); }
+    bool removeFromWatchlist(int userId, int itemId) { return watchlist_.remove(userId, itemId); }
+    int clearWatchersForItem(int itemId) { return watchlist_.removeAllForItem(itemId); }
+    int getWatchlistItems(int userId, int*& outItemIds) const { return watchlist_.getItemsForUser(userId, outItemIds); }
+    int getWatchersForItem(int itemId, int*& outUserIds) const { return watchlist_.getWatchersForItem(itemId, outUserIds); }
 
-    void upsertFeaturedItem(int itemId, const std::string& title, double currentPrice);
-    bool removeFeaturedItem(int itemId);
-    bool nextFeaturedBanner(int& outItemId, std::string& outBanner);
-    int getFeaturedSnapshot(int maxItems, std::string*& outBanners) const;
+    void upsertFeaturedItem(int itemId, const std::string& title, double price) { featuredTicker_.upsertFeatured(itemId, title, price); }
+    bool removeFeaturedItem(int itemId) { return featuredTicker_.removeFeatured(itemId); }
+    bool nextFeaturedBanner(int& outItemId, std::string& outBanner) { return featuredTicker_.getNextBanner(outItemId, outBanner); }
 
     void loadSavedNotification(const Notification& notif);
     int exportAllNotifications(Notification*& outNotifications) const;

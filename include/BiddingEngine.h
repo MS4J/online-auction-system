@@ -4,7 +4,7 @@
 #include "Models.h"
 #include <string>
 
-// Max-heap of bids for one item (higher amount wins; earlier time breaks ties).
+// Binary Max-Heap (Priority Queue): highest bid amount is always at index 0.
 class MaxBidHeap {
 private:
     Bid* heap_;
@@ -17,20 +17,14 @@ private:
     void siftDown(int index);
 
 public:
-    explicit MaxBidHeap(int initialCapacity = 16);
+    MaxBidHeap();
     ~MaxBidHeap();
-
-    MaxBidHeap(const MaxBidHeap&) = delete;
-    MaxBidHeap& operator=(const MaxBidHeap&) = delete;
 
     void push(const Bid& bid);
     bool peekMax(Bid& outTopBid) const;
     bool extractMax(Bid& outTopBid);
-    bool removeBidById(int bidId, Bid* outRemovedBid = nullptr);
-
-    int size() const;
-    bool isEmpty() const;
-    void clear();
+    bool removeBidById(int bidId);
+    int size() const { return size_; }
 };
 
 struct ItemHeapBucketNode {
@@ -38,18 +32,14 @@ struct ItemHeapBucketNode {
     MaxBidHeap* heap;
     ItemHeapBucketNode* next;
 
-    ItemHeapBucketNode(int id, MaxBidHeap* itemHeap)
-        : itemId(id), heap(itemHeap), next(nullptr) {}
+    ItemHeapBucketNode(int id, MaxBidHeap* h) : itemId(id), heap(h), next(nullptr) {}
 };
 
-// Maps each item ID to its bid max-heap using a hash table.
+// Hash Map mapping each item ID to its MaxBidHeap.
 class BiddingEngine {
-public:
-    static const int DEFAULT_BUCKET_COUNT = 101;
-
 private:
-    ItemHeapBucketNode** buckets_;
-    int bucketCount_;
+    static const int BUCKET_COUNT = 101;
+    ItemHeapBucketNode* buckets_[BUCKET_COUNT];
     int nextBidId_;
 
     int hashItemId(int itemId) const;
@@ -57,33 +47,16 @@ private:
     MaxBidHeap* getOrCreateHeap(int itemId);
 
 public:
-    explicit BiddingEngine(int bucketCount = DEFAULT_BUCKET_COUNT);
+    BiddingEngine();
     ~BiddingEngine();
 
-    BiddingEngine(const BiddingEngine&) = delete;
-    BiddingEngine& operator=(const BiddingEngine&) = delete;
-
     void clear();
-
-    // Validates the bid, adds it to the heap, and returns the previous leader ID (-1 if none).
-    bool placeBid(AuctionItem& item,
-                  int bidderId,
-                  const std::string& bidderUsername,
-                  double amount,
-                  Bid& outCreatedBid,
-                  int& outPreviousLeaderId,
+    bool placeBid(AuctionItem& item, int bidderId, const std::string& bidderUsername,
+                  double amount, Bid& outCreatedBid, int& outPreviousLeaderId,
                   std::string* outError = nullptr);
-
     void loadHistoricalBid(const Bid& bid);
-    bool getHighestBid(int itemId, Bid& outTopBid) const;
-
-    bool removeRetractedBidAndSyncItem(AuctionItem& item,
-                                       int bidId,
-                                       Bid* outNewTopBid = nullptr);
-
+    bool removeRetractedBidAndSyncItem(AuctionItem& item, int bidId);
     bool extractWinningBid(int itemId, Bid& outWinningBid);
-    int getActiveBidCountForItem(int itemId) const;
-    int getNextBidId() const;
 };
 
 #endif

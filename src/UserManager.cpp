@@ -1,70 +1,54 @@
 #include "UserManager.h"
-#include <cctype>
 
 using namespace std;
 
-static string trimWhitespace(const string& text) {
-    size_t start = 0;
-    while (start < text.length() && isspace((unsigned char)text[start])) {
-        start++;
-    }
-
-    size_t end = text.length();
-    while (end > start && isspace((unsigned char)text[end - 1])) {
-        end--;
-    }
-
-    return text.substr(start, end - start);
-}
-
-static string normalizeText(const string& text) {
-    string trimmed = trimWhitespace(text);
-    for (size_t i = 0; i < trimmed.length(); i++) {
-        trimmed[i] = (char)tolower((unsigned char)trimmed[i]);
-    }
-    return trimmed;
-}
-
-UserManager::UserManager(int bucketCount)
-    : buckets_(nullptr),
-      bucketCount_(bucketCount > 0 ? bucketCount : DEFAULT_BUCKET_COUNT),
-      userCount_(0),
-      nextUserId_(1) {
-    buckets_ = new UserHashNode*[bucketCount_];
-    for (int i = 0; i < bucketCount_; i++) {
-        buckets_[i] = nullptr;
-    }
+UserManager::UserManager() : userCount_(0), nextUserId_(1) {
+    for (int i = 0; i < BUCKET_COUNT; i++) buckets_[i] = nullptr;
 }
 
 UserManager::~UserManager() {
     clear();
-    delete[] buckets_;
-    buckets_ = nullptr;
 }
 
-string UserManager::normalizeUsername(const string& username) const {
-    return normalizeText(username);
-}
-
+// Polynomial rolling hash to map usernames into hash table buckets.
 int UserManager::hashUsername(const string& username) const {
-    string normalized = normalizeUsername(username);
+    string key = toLowerText(username);
     unsigned long long hash = 0;
-    const unsigned long long primeBase = 31;
-    const unsigned long long mod = (unsigned long long)bucketCount_;
-
-    for (size_t i = 0; i < normalized.length(); i++) {
-        hash = (hash * primeBase + (unsigned char)normalized[i]) % mod;
+    for (size_t i = 0; i < key.length(); i++) {
+        hash = (hash * 31 + (unsigned char)key[i]) % BUCKET_COUNT;
     }
     return (int)hash;
 }
 
+UserHashNode* UserManager::findNodeByUsername(const string& username) const {
+    string target = toLowerText(username);
+    if (target.empty()) return nullptr;
+
+    UserHashNode* cur = buckets_[hashUsername(target)];
+    while (cur != nullptr) {
+        if (toLowerText(cur->data.username) == target) return cur;
+        cur = cur->next;
+    }
+    return nullptr;
+}
+
+UserHashNode* UserManager::findNodeById(int userId) const {
+    if (userId <= 0) return nullptr;
+    for (int i = 0; i < BUCKET_COUNT; i++) {
+        for (UserHashNode* cur = buckets_[i]; cur != nullptr; cur = cur->next) {
+            if (cur->data.userId == userId) return cur;
+        }
+    }
+    return nullptr;
+}
+
 void UserManager::clear() {
-    for (int i = 0; i < bucketCount_; i++) {
-        UserHashNode* current = buckets_[i];
-        while (current != nullptr) {
-            UserHashNode* nextNode = current->next;
-            delete current;
-            current = nextNode;
+    for (int i = 0; i < BUCKET_COUNT; i++) {
+        UserHashNode* cur = buckets_[i];
+        while (cur != nullptr) {
+            UserHashNode* next = cur->next;
+            delete cur;
+            cur = next;
         }
         buckets_[i] = nullptr;
     }
@@ -73,27 +57,13 @@ void UserManager::clear() {
 }
 
 void UserManager::ensureDefaultAdmin() {
-    for (int i = 0; i < bucketCount_; i++) {
-        UserHashNode* current = buckets_[i];
-        while (current != nullptr) {
-            if (current->data.role == UserRole::ADMIN) {
-                return;
-            }
-            current = current->next;
+    for (int i = 0; i < BUCKET_COUNT; i++) {
+        for (UserHashNode* cur = buckets_[i]; cur != nullptr; cur = cur->next) {
+            if (cur->data.role == UserRole::ADMIN) return;
         }
     }
-
-    if (!usernameExists("admin")) {
-        registerUser("admin",
-                     "admin123",
-                     "System Administrator",
-                     "admin@giki.edu.pk",
-                     "Institute short name?",
-                     "GIKI",
-                     UserRole::ADMIN,
-                     nullptr,
-                     nullptr);
-    }
+    registerUser("admin", "admin123", "System Administrator", "admin@giki.edu.pk",
+                 "Institute short name?", "GIKI", UserRole::ADMIN);
 }
 
 bool UserManager::registerUser(const string& username,
@@ -105,122 +75,58 @@ bool UserManager::registerUser(const string& username,
                                UserRole role,
                                User* outCreatedUser,
                                string* outError) {
-    string cleanUsername = trimWhitespace(username);
-    string cleanFullName = trimWhitespace(fullName);
-    string cleanEmail = trimWhitespace(email);
-    string cleanSecQ = trimWhitespace(securityQuestion);
-    string cleanSecA = trimWhitespace(securityAnswer);
+    string cleanUsername = trimText(username);
+    string cleanFullName = trimText(fullName);
+    string cleanSecQ = trimText(securityQuestion);
+    string cleanSecA = trimText(securityAnswer);
 
-    if (cleanUsername.length() < 3) {
-        if (outError != nullptr) {
-            *outError = "Username must be at least 3 characters long.";
-        }
-        return false;
-    }
-    if (password.length() < 4) {
-        if (outError != nullptr) {
-            *outError = "Password must be at least 4 characters long.";
-        }
-        return false;
-    }
-    if (cleanFullName.empty()) {
-        if (outError != nullptr) {
-            *outError = "Full name cannot be empty.";
-        }
-        return false;
-    }
-    if (cleanSecQ.empty() || cleanSecA.empty()) {
-        if (outError != nullptr) {
-            *outError = "Security question and answer are required for password recovery.";
-        }
-        return false;
-    }
+    if (cleanUsername.length() < 3) return failMsg(outError, "Username must be at least 3 characters long.");
+    if (password.length() < 4) return failMsg(outError, "Password must be at least 4 characters long.");
+    if (cleanFullName.empty()) return failMsg(outError, "Full name cannot be empty.");
+    if (cleanSecQ.empty() || cleanSecA.empty())
+        return failMsg(outError, "Security question and answer are required for password recovery.");
+    if (usernameExists(cleanUsername))
+        return failMsg(outError, "Username '" + cleanUsername + "' is already taken.");
 
-    if (usernameExists(cleanUsername)) {
-        if (outError != nullptr) {
-            *outError = "Username '" + cleanUsername + "' is already taken.";
-        }
-        return false;
-    }
+    User user{nextUserId_++, cleanUsername, password, cleanFullName, trimText(email),
+              cleanSecQ, cleanSecA, role, UserStatus::ACTIVE, role == UserRole::ADMIN, 100.0};
 
-    User newUser(nextUserId_++,
-                 cleanUsername,
-                 password,
-                 cleanFullName,
-                 cleanEmail,
-                 cleanSecQ,
-                 cleanSecA,
-                 role,
-                 UserStatus::ACTIVE,
-                 role == UserRole::ADMIN,
-                 100.0);
-
-    int bucketIdx = hashUsername(cleanUsername);
-    UserHashNode* node = new UserHashNode(newUser);
-    node->next = buckets_[bucketIdx];
-    buckets_[bucketIdx] = node;
+    // Insert at head of bucket chain.
+    int idx = hashUsername(cleanUsername);
+    UserHashNode* node = new UserHashNode(user);
+    node->next = buckets_[idx];
+    buckets_[idx] = node;
     userCount_++;
 
-    if (outCreatedUser != nullptr) {
-        *outCreatedUser = newUser;
-    }
+    if (outCreatedUser) *outCreatedUser = user;
     return true;
 }
 
 bool UserManager::insertLoadedUser(const User& user) {
-    if (user.userId <= 0 || trimWhitespace(user.username).empty()) {
-        return false;
-    }
-    if (usernameExists(user.username) || findById(user.userId) != nullptr) {
-        return false;
-    }
+    if (user.userId <= 0 || trimText(user.username).empty()) return false;
+    if (usernameExists(user.username) || findById(user.userId) != nullptr) return false;
 
-    int bucketIdx = hashUsername(user.username);
+    int idx = hashUsername(user.username);
     UserHashNode* node = new UserHashNode(user);
-    node->next = buckets_[bucketIdx];
-    buckets_[bucketIdx] = node;
+    node->next = buckets_[idx];
+    buckets_[idx] = node;
     userCount_++;
-
-    if (user.userId >= nextUserId_) {
-        nextUserId_ = user.userId + 1;
-    }
+    if (user.userId >= nextUserId_) nextUserId_ = user.userId + 1;
     return true;
 }
 
-User* UserManager::login(const string& username,
-                         const string& password,
-                         string* outError) {
+User* UserManager::login(const string& username, const string& password, string* outError) {
     User* user = findByUsername(username);
-    if (user == nullptr) {
-        if (outError != nullptr) {
-            *outError = "Account not found for username '" + trimWhitespace(username) + "'.";
-        }
-        return nullptr;
-    }
-
-    if (user->password != password) {
-        if (outError != nullptr) {
-            *outError = "Incorrect password.";
-        }
-        return nullptr;
-    }
-
-    if (user->status == UserStatus::SUSPENDED) {
-        if (outError != nullptr) {
-            *outError = "This account has been suspended by an Administrator.";
-        }
-        return nullptr;
-    }
-
+    if (!user) return failMsg(outError, "Account not found for username '" + trimText(username) + "'."), nullptr;
+    if (user->password != password) return failMsg(outError, "Incorrect password."), nullptr;
+    if (user->status == UserStatus::SUSPENDED)
+        return failMsg(outError, "This account has been suspended by an Administrator."), nullptr;
     return user;
 }
 
-bool UserManager::getSecurityQuestion(const string& username,
-                                      string& outQuestion) const {
-    const User* user = findByUsername(username);
-    if (user == nullptr) {
-        return false;
-    }
+bool UserManager::getSecurityQuestion(const string& username, string& outQuestion) const {
+    User* user = findByUsername(username);
+    if (!user) return false;
     outQuestion = user->securityQuestion;
     return true;
 }
@@ -230,202 +136,87 @@ bool UserManager::recoverPassword(const string& username,
                                   const string& newPassword,
                                   string* outError) {
     User* user = findByUsername(username);
-    if (user == nullptr) {
-        if (outError != nullptr) {
-            *outError = "User not found.";
-        }
-        return false;
-    }
-
-    if (normalizeText(user->securityAnswer) != normalizeText(securityAnswer)) {
-        if (outError != nullptr) {
-            *outError = "Security answer does not match.";
-        }
-        return false;
-    }
-
-    if (newPassword.length() < 4) {
-        if (outError != nullptr) {
-            *outError = "New password must be at least 4 characters long.";
-        }
-        return false;
-    }
+    if (!user) return failMsg(outError, "User not found.");
+    if (toLowerText(user->securityAnswer) != toLowerText(securityAnswer))
+        return failMsg(outError, "Security answer does not match.");
+    if (newPassword.length() < 4) return failMsg(outError, "New password must be at least 4 characters long.");
 
     user->password = newPassword;
     return true;
 }
 
-User* UserManager::findByUsername(const string& username) {
-    string target = normalizeUsername(username);
-    if (target.empty()) {
-        return nullptr;
-    }
-
-    int bucketIdx = hashUsername(target);
-    UserHashNode* current = buckets_[bucketIdx];
-    while (current != nullptr) {
-        if (normalizeUsername(current->data.username) == target) {
-            return &current->data;
-        }
-        current = current->next;
-    }
-    return nullptr;
+User* UserManager::findByUsername(const string& username) const {
+    UserHashNode* node = findNodeByUsername(username);
+    return node ? &node->data : nullptr;
 }
 
-const User* UserManager::findByUsername(const string& username) const {
-    string target = normalizeUsername(username);
-    if (target.empty()) {
-        return nullptr;
-    }
-
-    int bucketIdx = hashUsername(target);
-    const UserHashNode* current = buckets_[bucketIdx];
-    while (current != nullptr) {
-        if (normalizeUsername(current->data.username) == target) {
-            return &current->data;
-        }
-        current = current->next;
-    }
-    return nullptr;
-}
-
-User* UserManager::findById(int userId) {
-    if (userId <= 0) {
-        return nullptr;
-    }
-    for (int i = 0; i < bucketCount_; i++) {
-        UserHashNode* current = buckets_[i];
-        while (current != nullptr) {
-            if (current->data.userId == userId) {
-                return &current->data;
-            }
-            current = current->next;
-        }
-    }
-    return nullptr;
-}
-
-const User* UserManager::findById(int userId) const {
-    if (userId <= 0) {
-        return nullptr;
-    }
-    for (int i = 0; i < bucketCount_; i++) {
-        const UserHashNode* current = buckets_[i];
-        while (current != nullptr) {
-            if (current->data.userId == userId) {
-                return &current->data;
-            }
-            current = current->next;
-        }
-    }
-    return nullptr;
+User* UserManager::findById(int userId) const {
+    UserHashNode* node = findNodeById(userId);
+    return node ? &node->data : nullptr;
 }
 
 bool UserManager::usernameExists(const string& username) const {
-    return findByUsername(username) != nullptr;
+    return findNodeByUsername(username) != nullptr;
 }
 
 bool UserManager::verifyUser(int userId) {
     User* user = findById(userId);
-    if (user == nullptr) {
-        return false;
-    }
+    if (!user) return false;
     user->isVerified = true;
     return true;
 }
 
 bool UserManager::suspendUser(int userId) {
     User* user = findById(userId);
-    if (user == nullptr || user->role == UserRole::ADMIN) {
-        return false;
-    }
+    if (!user || user->role == UserRole::ADMIN) return false;
     user->status = UserStatus::SUSPENDED;
     return true;
 }
 
 bool UserManager::activateUser(int userId) {
     User* user = findById(userId);
-    if (user == nullptr) {
-        return false;
-    }
+    if (!user) return false;
     user->status = UserStatus::ACTIVE;
     return true;
 }
 
 bool UserManager::deleteUser(int userId, string* outError) {
-    if (userId <= 0) {
-        if (outError != nullptr) {
-            *outError = "Invalid user ID.";
+    int adminCount = 0;
+    for (int i = 0; i < BUCKET_COUNT; i++) {
+        for (UserHashNode* cur = buckets_[i]; cur != nullptr; cur = cur->next) {
+            if (cur->data.role == UserRole::ADMIN) adminCount++;
         }
-        return false;
     }
 
-    // Keep at least one admin account in the system.
-    int adminCount = 0;
-    for (int i = 0; i < bucketCount_; i++) {
+    for (int i = 0; i < BUCKET_COUNT; i++) {
+        UserHashNode* prev = nullptr;
         UserHashNode* cur = buckets_[i];
         while (cur != nullptr) {
-            if (cur->data.role == UserRole::ADMIN) {
-                adminCount++;
-            }
-            cur = cur->next;
-        }
-    }
-
-    for (int i = 0; i < bucketCount_; i++) {
-        UserHashNode* prev = nullptr;
-        UserHashNode* current = buckets_[i];
-
-        while (current != nullptr) {
-            if (current->data.userId == userId) {
-                if (current->data.role == UserRole::ADMIN &&
-                    (adminCount <= 1 || normalizeUsername(current->data.username) == "admin")) {
-                    if (outError != nullptr) {
-                        *outError = "Cannot delete the primary administrator account.";
-                    }
-                    return false;
+            if (cur->data.userId == userId) {
+                if (cur->data.role == UserRole::ADMIN &&
+                    (adminCount <= 1 || toLowerText(cur->data.username) == "admin")) {
+                    return failMsg(outError, "Cannot delete the primary administrator account.");
                 }
-
-                if (prev == nullptr) {
-                    buckets_[i] = current->next;
-                } else {
-                    prev->next = current->next;
-                }
-                delete current;
+                if (prev == nullptr) buckets_[i] = cur->next;
+                else prev->next = cur->next;
+                delete cur;
                 userCount_--;
                 return true;
             }
-            prev = current;
-            current = current->next;
+            prev = cur;
+            cur = cur->next;
         }
     }
-
-    if (outError != nullptr) {
-        *outError = "User ID not found.";
-    }
-    return false;
+    return failMsg(outError, "User ID not found.");
 }
 
 bool UserManager::updateTrustScore(int userId, double newTrustScore) {
     User* user = findById(userId);
-    if (user == nullptr) {
-        return false;
-    }
-    if (newTrustScore < 0.0) {
-        newTrustScore = 0.0;
-    } else if (newTrustScore > 100.0) {
-        newTrustScore = 100.0;
-    }
+    if (!user) return false;
+    if (newTrustScore < 0.0) newTrustScore = 0.0;
+    if (newTrustScore > 100.0) newTrustScore = 100.0;
     user->trustScore = newTrustScore;
     return true;
-}
-
-int UserManager::getUserCount() const {
-    return userCount_;
-}
-
-int UserManager::getNextUserId() const {
-    return nextUserId_;
 }
 
 int UserManager::exportAllUsers(User*& outUsers) const {
@@ -435,17 +226,15 @@ int UserManager::exportAllUsers(User*& outUsers) const {
     }
 
     outUsers = new User[userCount_];
-    int writeIdx = 0;
-    for (int i = 0; i < bucketCount_; i++) {
-        const UserHashNode* current = buckets_[i];
-        while (current != nullptr && writeIdx < userCount_) {
-            outUsers[writeIdx++] = current->data;
-            current = current->next;
+    int n = 0;
+    for (int i = 0; i < BUCKET_COUNT; i++) {
+        for (UserHashNode* cur = buckets_[i]; cur != nullptr; cur = cur->next) {
+            outUsers[n++] = cur->data;
         }
     }
 
-    // Sort by user ID so saved files and reports stay in order.
-    for (int i = 1; i < writeIdx; i++) {
+    // Insertion sort by userId for clean saving and reports.
+    for (int i = 1; i < n; i++) {
         User key = outUsers[i];
         int j = i - 1;
         while (j >= 0 && outUsers[j].userId > key.userId) {
@@ -454,6 +243,5 @@ int UserManager::exportAllUsers(User*& outUsers) const {
         }
         outUsers[j + 1] = key;
     }
-
-    return writeIdx;
+    return n;
 }

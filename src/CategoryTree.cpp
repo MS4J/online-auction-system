@@ -1,416 +1,249 @@
 #include "CategoryTree.h"
-#include <cctype>
 
 using namespace std;
 
-static string trimCategoryText(const string& text) {
-    size_t start = 0;
-    while (start < text.length() && isspace((unsigned char)text[start])) {
-        start++;
-    }
-    size_t end = text.length();
-    while (end > start && isspace((unsigned char)text[end - 1])) {
-        end--;
-    }
-    return text.substr(start, end - start);
-}
-
-static string toLowerCase(const string& text) {
-    string out = trimCategoryText(text);
-    for (size_t i = 0; i < out.length(); i++) {
-        out[i] = (char)tolower((unsigned char)out[i]);
-    }
-    return out;
-}
-
-static void attachChildNode(CategoryNode* parentNode, CategoryNode* childNode) {
-    childNode->parent = parentNode;
-    childNode->nextSibling = nullptr;
-    if (parentNode->firstChild == nullptr) {
-        parentNode->firstChild = childNode;
+static void attachChild(CategoryNode* parent, CategoryNode* child) {
+    child->parent = parent;
+    child->nextSibling = nullptr;
+    if (!parent->firstChild) {
+        parent->firstChild = child;
         return;
     }
-    CategoryNode* tail = parentNode->firstChild;
-    while (tail->nextSibling != nullptr) {
-        tail = tail->nextSibling;
-    }
-    tail->nextSibling = childNode;
+    CategoryNode* tail = parent->firstChild;
+    while (tail->nextSibling) tail = tail->nextSibling;
+    tail->nextSibling = child;
 }
 
-CategoryTree::CategoryTree()
-    : root_(nullptr),
-      categoryCount_(0),
-      nextCategoryId_(1) {
-    root_ = new CategoryNode(
-        CategoryInfo(0, -1, "All Categories", "Root of auction category hierarchy"),
-        nullptr);
+CategoryTree::CategoryTree() : categoryCount_(0), nextCategoryId_(1) {
+    root_ = new CategoryNode(CategoryInfo{0, -1, "All Categories", "Root"});
 }
 
 CategoryTree::~CategoryTree() {
-    destroySubtreeRecursive(root_);
-    root_ = nullptr;
-    categoryCount_ = 0;
+    destroySubtreeRec(root_);
 }
 
-// Subtree functions only walk firstChild -> nextSibling so sibling branches are not included.
-CategoryNode* CategoryTree::findByIdRecursive(CategoryNode* node,
-                                              int categoryId) const {
-    if (node == nullptr) {
-        return nullptr;
-    }
-    if (node->data.categoryId == categoryId) {
-        return node;
-    }
-
-    for (CategoryNode* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-        CategoryNode* found = findByIdRecursive(child, categoryId);
-        if (found != nullptr) {
-            return found;
-        }
+// Recursion: walk firstChild -> nextSibling in the category tree.
+CategoryNode* CategoryTree::findByIdRec(CategoryNode* node, int categoryId) const {
+    if (!node) return nullptr;
+    if (node->data.categoryId == categoryId) return node;
+    for (CategoryNode* c = node->firstChild; c; c = c->nextSibling) {
+        CategoryNode* found = findByIdRec(c, categoryId);
+        if (found) return found;
     }
     return nullptr;
 }
 
-CategoryNode* CategoryTree::findByNameRecursive(CategoryNode* node,
-                                                const string& name) const {
-    if (node == nullptr) {
-        return nullptr;
-    }
-
-    string targetLower = toLowerCase(name);
-    if (node->data.categoryId != 0 && toLowerCase(node->data.name) == targetLower) {
-        return node;
-    }
-
-    for (CategoryNode* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-        CategoryNode* found = findByNameRecursive(child, targetLower);
-        if (found != nullptr) {
-            return found;
-        }
+CategoryNode* CategoryTree::findByNameRec(CategoryNode* node, const string& lowerName) const {
+    if (!node) return nullptr;
+    if (node->data.categoryId != 0 && toLowerText(node->data.name) == lowerName) return node;
+    for (CategoryNode* c = node->firstChild; c; c = c->nextSibling) {
+        CategoryNode* found = findByNameRec(c, lowerName);
+        if (found) return found;
     }
     return nullptr;
 }
 
-void CategoryTree::formatTreeRecursive(const CategoryNode* node,
-                                       int depth,
-                                       string& outFormatted) const {
-    if (node == nullptr) {
-        return;
-    }
-
+void CategoryTree::formatTreeRec(const CategoryNode* node, int depth, string& out) const {
+    if (!node) return;
     if (node->data.categoryId != 0) {
-        for (int i = 0; i < depth; i++) {
-            outFormatted += "    ";
-        }
-        outFormatted += "|-- [" + to_string(node->data.categoryId) + "] " + node->data.name;
-        if (!node->data.description.empty()) {
-            outFormatted += " (" + node->data.description + ")";
-        }
-        outFormatted += "\n";
+        for (int i = 0; i < depth; i++) out += "    ";
+        out += "|-- [" + to_string(node->data.categoryId) + "] " + node->data.name;
+        if (!node->data.description.empty()) out += " (" + node->data.description + ")";
+        out += "\n";
     }
-
     int nextDepth = (node->data.categoryId == 0) ? 0 : (depth + 1);
-    for (const CategoryNode* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-        formatTreeRecursive(child, nextDepth, outFormatted);
+    for (const CategoryNode* c = node->firstChild; c; c = c->nextSibling) {
+        formatTreeRec(c, nextDepth, out);
     }
 }
 
-void CategoryTree::collectSubtreeIdsRecursive(const CategoryNode* node,
-                                              int* outIds,
-                                              int& writeIndex,
-                                              int maxCapacity) const {
-    if (node == nullptr || writeIndex >= maxCapacity) {
-        return;
-    }
-
-    if (node->data.categoryId > 0) {
-        outIds[writeIndex++] = node->data.categoryId;
-    }
-
-    for (const CategoryNode* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-        collectSubtreeIdsRecursive(child, outIds, writeIndex, maxCapacity);
+void CategoryTree::collectIdsRec(const CategoryNode* node, int* outIds, int& idx) const {
+    if (!node) return;
+    if (node->data.categoryId > 0) outIds[idx++] = node->data.categoryId;
+    for (const CategoryNode* c = node->firstChild; c; c = c->nextSibling) {
+        collectIdsRec(c, outIds, idx);
     }
 }
 
-void CategoryTree::exportPreOrderRecursive(const CategoryNode* node,
-                                           CategoryInfo* outArray,
-                                           int& writeIndex,
-                                           int maxCapacity) const {
-    if (node == nullptr || writeIndex >= maxCapacity) {
-        return;
-    }
-
-    if (node->data.categoryId > 0) {
-        outArray[writeIndex++] = node->data;
-    }
-
-    for (const CategoryNode* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-        exportPreOrderRecursive(child, outArray, writeIndex, maxCapacity);
+void CategoryTree::exportPreOrderRec(const CategoryNode* node, CategoryInfo* outArr, int& idx) const {
+    if (!node) return;
+    if (node->data.categoryId > 0) outArr[idx++] = node->data;
+    for (const CategoryNode* c = node->firstChild; c; c = c->nextSibling) {
+        exportPreOrderRec(c, outArr, idx);
     }
 }
 
-int CategoryTree::countSubtreeNodesRecursive(const CategoryNode* node) const {
-    if (node == nullptr) {
-        return 0;
-    }
-
+int CategoryTree::countNodesRec(const CategoryNode* node) const {
+    if (!node) return 0;
     int count = (node->data.categoryId > 0) ? 1 : 0;
-    for (const CategoryNode* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-        count += countSubtreeNodesRecursive(child);
+    for (const CategoryNode* c = node->firstChild; c; c = c->nextSibling) {
+        count += countNodesRec(c);
     }
     return count;
 }
 
-int CategoryTree::heightRecursive(const CategoryNode* node) const {
-    if (node == nullptr) {
-        return 0;
+int CategoryTree::heightRec(const CategoryNode* node) const {
+    if (!node) return 0;
+    int maxH = 0;
+    for (const CategoryNode* c = node->firstChild; c; c = c->nextSibling) {
+        int h = heightRec(c);
+        if (h > maxH) maxH = h;
     }
-
-    int maxChildHeight = 0;
-    for (const CategoryNode* child = node->firstChild; child != nullptr; child = child->nextSibling) {
-        int childH = heightRecursive(child);
-        if (childH > maxChildHeight) {
-            maxChildHeight = childH;
-        }
-    }
-
-    // Virtual root (id 0) does not count as a visible level.
-    return (node->data.categoryId == 0) ? maxChildHeight : (1 + maxChildHeight);
+    return (node->data.categoryId == 0) ? maxH : (1 + maxH);
 }
 
-void CategoryTree::destroySubtreeRecursive(CategoryNode* node) {
-    if (node == nullptr) {
-        return;
-    }
-
-    // Delete all children before deleting the node itself.
+void CategoryTree::destroySubtreeRec(CategoryNode* node) {
+    if (!node) return;
     CategoryNode* child = node->firstChild;
-    while (child != nullptr) {
-        CategoryNode* nextChild = child->nextSibling;
-        destroySubtreeRecursive(child);
-        child = nextChild;
+    while (child) {
+        CategoryNode* next = child->nextSibling;
+        destroySubtreeRec(child);
+        child = next;
     }
     delete node;
 }
 
 void CategoryTree::clear() {
-    if (root_ != nullptr) {
-        CategoryNode* child = root_->firstChild;
-        while (child != nullptr) {
-            CategoryNode* nextChild = child->nextSibling;
-            destroySubtreeRecursive(child);
-            child = nextChild;
-        }
-        root_->firstChild = nullptr;
+    CategoryNode* child = root_->firstChild;
+    while (child) {
+        CategoryNode* next = child->nextSibling;
+        destroySubtreeRec(child);
+        child = next;
     }
+    root_->firstChild = nullptr;
     categoryCount_ = 0;
     nextCategoryId_ = 1;
 }
 
 void CategoryTree::seedDefaultCategories() {
     clear();
+    int elec = addCategory(0, "Electronics", "Gadgets, computing, and consumer tech");
+    addCategory(elec, "Laptops & Computers", "Workstations, ultrabooks, and PCs");
+    addCategory(elec, "Smartphones", "Flagship and unlocked mobile devices");
+    addCategory(elec, "Cameras & Audio", "DSLR cameras, lenses, and headphones");
 
-    int electronicsId = addCategory(0, "Electronics", "Gadgets, computing, and consumer tech");
-    addCategory(electronicsId, "Laptops & Computers", "Workstations, ultrabooks, and PCs");
-    addCategory(electronicsId, "Smartphones", "Flagship and unlocked mobile devices");
-    addCategory(electronicsId, "Cameras & Audio", "DSLR cameras, lenses, and headphones");
+    int veh = addCategory(0, "Vehicles", "Cars, bikes, and automotive parts");
+    addCategory(veh, "Cars", "Sedans, SUVs, and classic cars");
+    addCategory(veh, "Motorcycles", "Sports bikes and cruisers");
 
-    int vehiclesId = addCategory(0, "Vehicles", "Cars, bikes, and automotive parts");
-    addCategory(vehiclesId, "Cars", "Sedans, SUVs, and classic cars");
-    addCategory(vehiclesId, "Motorcycles", "Sports bikes and cruisers");
+    int col = addCategory(0, "Collectibles & Art", "Rare coins, art, and antiques");
+    addCategory(col, "Rare Coins", "Historical and commemorative coins");
+    addCategory(col, "Fine Art", "Paintings, calligraphy, and sculptures");
+    addCategory(col, "Vintage Watches", "Mechanical and collector timepieces");
 
-    int collectiblesId = addCategory(0, "Collectibles & Art", "Rare coins, art, and antiques");
-    addCategory(collectiblesId, "Rare Coins", "Historical and commemorative coins");
-    addCategory(collectiblesId, "Fine Art", "Paintings, calligraphy, and sculptures");
-    addCategory(collectiblesId, "Vintage Watches", "Mechanical and collector timepieces");
-
-    int homeId = addCategory(0, "Home & Living", "Furniture and home appliances");
-    addCategory(homeId, "Furniture", "Chairs, desks, and living room sets");
-    addCategory(homeId, "Home Appliances", "Kitchen and smart home appliances");
+    int home = addCategory(0, "Home & Living", "Furniture and home appliances");
+    addCategory(home, "Furniture", "Chairs, desks, and living room sets");
+    addCategory(home, "Home Appliances", "Kitchen and smart home appliances");
 }
 
 int CategoryTree::addCategory(int parentCategoryId,
                               const string& name,
                               const string& description,
                               string* outError) {
-    string cleanName = trimCategoryText(name);
+    string cleanName = trimText(name);
     if (cleanName.empty()) {
-        if (outError != nullptr) {
-            *outError = "Category name cannot be empty.";
-        }
+        failMsg(outError, "Category name cannot be empty.");
+        return -1;
+    }
+    if (parentCategoryId < 0) parentCategoryId = 0;
+
+    CategoryNode* parent = findByIdRec(root_, parentCategoryId);
+    if (!parent) {
+        failMsg(outError, "Parent category ID " + to_string(parentCategoryId) + " not found.");
         return -1;
     }
 
-    if (parentCategoryId < 0) {
-        parentCategoryId = 0;
-    }
-
-    CategoryNode* parentNode = findByIdRecursive(root_, parentCategoryId);
-    if (parentNode == nullptr) {
-        if (outError != nullptr) {
-            *outError = "Parent category ID " + to_string(parentCategoryId) + " not found.";
-        }
-        return -1;
-    }
-
-    string cleanLower = toLowerCase(cleanName);
-    for (CategoryNode* sibling = parentNode->firstChild; sibling != nullptr; sibling = sibling->nextSibling) {
-        if (toLowerCase(sibling->data.name) == cleanLower) {
-            if (outError != nullptr) {
-                *outError = "Category '" + cleanName + "' already exists under '" + parentNode->data.name + "'.";
-            }
+    string lower = toLowerText(cleanName);
+    for (CategoryNode* sib = parent->firstChild; sib; sib = sib->nextSibling) {
+        if (toLowerText(sib->data.name) == lower) {
+            failMsg(outError, "Category '" + cleanName + "' already exists under '" + parent->data.name + "'.");
             return -1;
         }
     }
 
-    int assignedId = nextCategoryId_++;
-    CategoryInfo info(assignedId, parentCategoryId, cleanName, trimCategoryText(description));
-    CategoryNode* newNode = new CategoryNode(info, parentNode);
-    attachChildNode(parentNode, newNode);
+    int id = nextCategoryId_++;
+    attachChild(parent, new CategoryNode(CategoryInfo{id, parentCategoryId, cleanName, trimText(description)}));
     categoryCount_++;
-
-    return assignedId;
+    return id;
 }
 
 bool CategoryTree::insertLoadedCategory(const CategoryInfo& info) {
-    if (info.categoryId <= 0 || trimCategoryText(info.name).empty()) {
-        return false;
-    }
-    if (findByIdRecursive(root_, info.categoryId) != nullptr) {
-        return false;
-    }
+    if (info.categoryId <= 0 || trimText(info.name).empty()) return false;
+    if (findByIdRec(root_, info.categoryId)) return false;
 
     int parentId = (info.parentCategoryId < 0) ? 0 : info.parentCategoryId;
-    CategoryNode* parentNode = findByIdRecursive(root_, parentId);
-    if (parentNode == nullptr) {
-        parentNode = root_;
+    CategoryNode* parent = findByIdRec(root_, parentId);
+    if (!parent) {
+        parent = root_;
         parentId = 0;
     }
 
-    CategoryInfo normalizedInfo = info;
-    normalizedInfo.parentCategoryId = parentId;
-    CategoryNode* newNode = new CategoryNode(normalizedInfo, parentNode);
-    attachChildNode(parentNode, newNode);
+    CategoryInfo copy = info;
+    copy.parentCategoryId = parentId;
+    attachChild(parent, new CategoryNode(copy));
     categoryCount_++;
-
-    if (info.categoryId >= nextCategoryId_) {
-        nextCategoryId_ = info.categoryId + 1;
-    }
+    if (info.categoryId >= nextCategoryId_) nextCategoryId_ = info.categoryId + 1;
     return true;
 }
 
 bool CategoryTree::removeCategorySubtree(int categoryId, string* outError) {
-    if (categoryId <= 0) {
-        if (outError != nullptr) {
-            *outError = "Cannot remove the root category.";
-        }
-        return false;
-    }
-
-    CategoryNode* target = findByIdRecursive(root_, categoryId);
-    if (target == nullptr || target->parent == nullptr) {
-        if (outError != nullptr) {
-            *outError = "Category ID " + to_string(categoryId) + " not found.";
-        }
-        return false;
-    }
+    if (categoryId <= 0) return failMsg(outError, "Cannot remove the root category.");
+    CategoryNode* target = findByIdRec(root_, categoryId);
+    if (!target || !target->parent) return failMsg(outError, "Category ID " + to_string(categoryId) + " not found.");
 
     CategoryNode* parent = target->parent;
     if (parent->firstChild == target) {
         parent->firstChild = target->nextSibling;
     } else {
         CategoryNode* prev = parent->firstChild;
-        while (prev != nullptr && prev->nextSibling != target) {
-            prev = prev->nextSibling;
-        }
-        if (prev != nullptr) {
-            prev->nextSibling = target->nextSibling;
-        }
+        while (prev && prev->nextSibling != target) prev = prev->nextSibling;
+        if (prev) prev->nextSibling = target->nextSibling;
     }
-    target->nextSibling = nullptr;
-    target->parent = nullptr;
 
-    int removedCount = countSubtreeNodesRecursive(target);
-    destroySubtreeRecursive(target);
-    categoryCount_ -= removedCount;
-    if (categoryCount_ < 0) {
-        categoryCount_ = 0;
-    }
+    categoryCount_ -= countNodesRec(target);
+    if (categoryCount_ < 0) categoryCount_ = 0;
+    destroySubtreeRec(target);
     return true;
 }
 
-const CategoryNode* CategoryTree::getRoot() const {
-    return root_;
-}
-
 const CategoryNode* CategoryTree::findCategoryById(int categoryId) const {
-    return findByIdRecursive(root_, categoryId);
+    return findByIdRec(root_, categoryId);
 }
 
 const CategoryNode* CategoryTree::findCategoryByName(const string& name) const {
-    if (trimCategoryText(name).empty()) {
-        return nullptr;
-    }
-    return findByNameRecursive(root_, name);
-}
-
-bool CategoryTree::categoryExists(int categoryId) const {
-    return (categoryId > 0 && findByIdRecursive(root_, categoryId) != nullptr);
+    string lower = toLowerText(name);
+    return lower.empty() ? nullptr : findByNameRec(root_, lower);
 }
 
 string CategoryTree::getCategoryPath(int categoryId) const {
-    const CategoryNode* current = findByIdRecursive(root_, categoryId);
-    if (current == nullptr || current->data.categoryId == 0) {
-        return "Uncategorized";
-    }
+    const CategoryNode* cur = findByIdRec(root_, categoryId);
+    if (!cur || cur->data.categoryId == 0) return "Uncategorized";
 
-    string path = current->data.name;
-    current = current->parent;
-    while (current != nullptr && current->data.categoryId != 0) {
-        path = current->data.name + " > " + path;
-        current = current->parent;
+    string path = cur->data.name;
+    for (cur = cur->parent; cur && cur->data.categoryId != 0; cur = cur->parent) {
+        path = cur->data.name + " > " + path;
     }
     return path;
 }
 
 string CategoryTree::formatCategoryTree() const {
-    if (categoryCount_ == 0) {
-        return "(No categories defined)\n";
-    }
-    string formatted;
-    formatTreeRecursive(root_, 0, formatted);
-    return formatted;
+    if (categoryCount_ == 0) return "(No categories defined)\n";
+    string out;
+    formatTreeRec(root_, 0, out);
+    return out;
 }
 
 int CategoryTree::getSubtreeCategoryIds(int categoryId, int*& outCategoryIds) const {
-    const CategoryNode* target = findByIdRecursive(root_, categoryId);
-    if (target == nullptr) {
-        outCategoryIds = nullptr;
-        return 0;
-    }
-
-    int total = countSubtreeNodesRecursive(target);
+    const CategoryNode* target = findByIdRec(root_, categoryId);
+    int total = countNodesRec(target);
     if (total <= 0) {
         outCategoryIds = nullptr;
         return 0;
     }
-
     outCategoryIds = new int[total];
-    int writeIdx = 0;
-    collectSubtreeIdsRecursive(target, outCategoryIds, writeIdx, total);
-    return writeIdx;
-}
-
-int CategoryTree::getCategoryCount() const {
-    return categoryCount_;
-}
-
-int CategoryTree::getTreeHeight() const {
-    return heightRecursive(root_);
-}
-
-int CategoryTree::getNextCategoryId() const {
-    return nextCategoryId_;
+    int idx = 0;
+    collectIdsRec(target, outCategoryIds, idx);
+    return idx;
 }
 
 int CategoryTree::exportAllCategories(CategoryInfo*& outCategories) const {
@@ -418,9 +251,8 @@ int CategoryTree::exportAllCategories(CategoryInfo*& outCategories) const {
         outCategories = nullptr;
         return 0;
     }
-
     outCategories = new CategoryInfo[categoryCount_];
-    int writeIdx = 0;
-    exportPreOrderRecursive(root_, outCategories, writeIdx, categoryCount_);
-    return writeIdx;
+    int idx = 0;
+    exportPreOrderRec(root_, outCategories, idx);
+    return idx;
 }

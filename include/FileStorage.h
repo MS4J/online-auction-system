@@ -10,73 +10,36 @@
 #include "UserManager.h"
 #include <string>
 
-// Saves and loads all auction data as '|' separated text files.
+// Pipe-delimited ('|') file persistence for all system data.
 class FileStorage {
 private:
     std::string dataDir_;
 
     std::string buildFilePath(const std::string& filename) const;
-    int splitPipeLine(const std::string& line,
-                      std::string* outFields,
-                      int maxFields) const;
+    int splitPipeLine(const std::string& line, std::string* outFields, int maxFields) const;
 
 public:
-    explicit FileStorage(const std::string& dataDirectory = "data");
+    FileStorage(const std::string& dataDirectory = "data")
+        : dataDir_(dataDirectory.empty() ? "data" : dataDirectory) {}
 
-    const std::string& getDataDirectory() const;
-    void setDataDirectory(const std::string& dataDirectory);
+    bool saveUsers(const UserManager& userManager) const;
+    bool loadUsers(UserManager& userManager) const;
 
-    bool saveUsers(const UserManager& userManager,
-                   std::string* outError = nullptr) const;
-    bool loadUsers(UserManager& userManager,
-                   std::string* outError = nullptr) const;
+    bool saveCategories(const CategoryTree& categoryTree) const;
+    bool loadCategories(CategoryTree& categoryTree) const;
 
-    bool saveCategories(const CategoryTree& categoryTree,
-                        std::string* outError = nullptr) const;
-    bool loadCategories(CategoryTree& categoryTree,
-                        std::string* outError = nullptr) const;
+    bool saveItems(const ItemCatalog& itemCatalog) const;
+    bool loadItems(ItemCatalog& itemCatalog) const;
 
-    bool saveItems(const ItemCatalog& itemCatalog,
-                   std::string* outError = nullptr) const;
-    bool loadItems(ItemCatalog& itemCatalog,
-                   std::string* outError = nullptr) const;
+    bool saveBidState(const BidHistory& bidHistory) const;
+    bool loadBidState(BidHistory& bidHistory, BiddingEngine& biddingEngine) const;
 
-    bool saveBidState(const BidHistory& bidHistory,
-                      std::string* outError = nullptr) const;
-    bool loadBidState(BidHistory& bidHistory,
-                      BiddingEngine& biddingEngine,
-                      std::string* outError = nullptr) const;
+    bool saveNotificationState(const NotificationQueue& notificationQueue) const;
+    bool loadNotificationState(NotificationQueue& notificationQueue) const;
 
-    bool saveNotificationState(const NotificationQueue& notificationQueue,
-                               std::string* outError = nullptr) const;
-    bool loadNotificationState(NotificationQueue& notificationQueue,
-                               std::string* outError = nullptr) const;
+    bool saveTransactions(const Transaction* transactions, int count) const;
+    int loadTransactions(Transaction*& outTransactions) const;
 
-    bool saveBids(const Bid* bids,
-                  int count,
-                  std::string* outError = nullptr) const;
-    int loadBids(Bid*& outBids,
-                 std::string* outError = nullptr) const;
-
-    bool saveTransactions(const Transaction* transactions,
-                          int count,
-                          std::string* outError = nullptr) const;
-    int loadTransactions(Transaction*& outTransactions,
-                         std::string* outError = nullptr) const;
-
-    bool saveNotifications(const Notification* notifications,
-                           int count,
-                           std::string* outError = nullptr) const;
-    int loadNotifications(Notification*& outNotifications,
-                          std::string* outError = nullptr) const;
-
-    bool saveAuditLogs(const AuditLogEntry* logs,
-                       int count,
-                       std::string* outError = nullptr) const;
-    int loadAuditLogs(AuditLogEntry*& outLogs,
-                      std::string* outError = nullptr) const;
-
-    // Loads saved files, or seeds default users, categories, and items if missing.
     void initializeOrSeedCoreData(UserManager& userManager,
                                   CategoryTree& categoryTree,
                                   ItemCatalog& itemCatalog) const;

@@ -4,20 +4,13 @@ using namespace std;
 
 static bool arrayHasInt(const int* arr, int count, int target) {
     for (int i = 0; i < count; i++) {
-        if (arr[i] == target) {
-            return true;
-        }
+        if (arr[i] == target) return true;
     }
     return false;
 }
 
 TrustGraph::TrustGraph()
-    : userVertices_(nullptr),
-      userVertexCount_(0),
-      userVertexCapacity_(16),
-      itemVertices_(nullptr),
-      itemVertexCount_(0),
-      itemVertexCapacity_(16) {
+    : userVertexCount_(0), userVertexCapacity_(16), itemVertexCount_(0), itemVertexCapacity_(16) {
     userVertices_ = new UserGraphVertex[userVertexCapacity_];
     itemVertices_ = new ItemGraphVertex[itemVertexCapacity_];
 }
@@ -25,566 +18,302 @@ TrustGraph::TrustGraph()
 TrustGraph::~TrustGraph() {
     clear();
     delete[] userVertices_;
-    userVertices_ = nullptr;
     delete[] itemVertices_;
-    itemVertices_ = nullptr;
 }
 
-void TrustGraph::resizeUserVertices(int newCapacity) {
-    if (newCapacity <= userVertexCapacity_) {
-        return;
-    }
-    UserGraphVertex* newBuf = new UserGraphVertex[newCapacity];
+int TrustGraph::findUserIndex(int userId) const {
     for (int i = 0; i < userVertexCount_; i++) {
-        newBuf[i] = userVertices_[i];
-    }
-    delete[] userVertices_;
-    userVertices_ = newBuf;
-    userVertexCapacity_ = newCapacity;
-}
-
-void TrustGraph::resizeItemVertices(int newCapacity) {
-    if (newCapacity <= itemVertexCapacity_) {
-        return;
-    }
-    ItemGraphVertex* newBuf = new ItemGraphVertex[newCapacity];
-    for (int i = 0; i < itemVertexCount_; i++) {
-        newBuf[i] = itemVertices_[i];
-    }
-    delete[] itemVertices_;
-    itemVertices_ = newBuf;
-    itemVertexCapacity_ = newCapacity;
-}
-
-int TrustGraph::findUserVertexIndex(int userId) const {
-    for (int i = 0; i < userVertexCount_; i++) {
-        if (userVertices_[i].userId == userId) {
-            return i;
-        }
+        if (userVertices_[i].userId == userId) return i;
     }
     return -1;
 }
 
-int TrustGraph::getOrCreateUserVertexIndex(int userId) {
-    int idx = findUserVertexIndex(userId);
-    if (idx >= 0) {
-        return idx;
-    }
+int TrustGraph::getOrCreateUserIndex(int userId) {
+    int idx = findUserIndex(userId);
+    if (idx >= 0) return idx;
     if (userVertexCount_ >= userVertexCapacity_) {
-        resizeUserVertices(userVertexCapacity_ * 2);
+        userVertexCapacity_ *= 2;
+        UserGraphVertex* buf = new UserGraphVertex[userVertexCapacity_];
+        for (int i = 0; i < userVertexCount_; i++) buf[i] = userVertices_[i];
+        delete[] userVertices_;
+        userVertices_ = buf;
     }
-    userVertices_[userVertexCount_] = UserGraphVertex(userId);
+    userVertices_[userVertexCount_] = UserGraphVertex{userId, nullptr};
     return userVertexCount_++;
 }
 
-int TrustGraph::findItemVertexIndex(int itemId) const {
+int TrustGraph::findItemIndex(int itemId) const {
     for (int i = 0; i < itemVertexCount_; i++) {
-        if (itemVertices_[i].itemId == itemId) {
-            return i;
-        }
+        if (itemVertices_[i].itemId == itemId) return i;
     }
     return -1;
 }
 
-int TrustGraph::getOrCreateItemVertexIndex(int itemId) {
-    int idx = findItemVertexIndex(itemId);
-    if (idx >= 0) {
-        return idx;
-    }
+int TrustGraph::getOrCreateItemIndex(int itemId) {
+    int idx = findItemIndex(itemId);
+    if (idx >= 0) return idx;
     if (itemVertexCount_ >= itemVertexCapacity_) {
-        resizeItemVertices(itemVertexCapacity_ * 2);
+        itemVertexCapacity_ *= 2;
+        ItemGraphVertex* buf = new ItemGraphVertex[itemVertexCapacity_];
+        for (int i = 0; i < itemVertexCount_; i++) buf[i] = itemVertices_[i];
+        delete[] itemVertices_;
+        itemVertices_ = buf;
     }
-    itemVertices_[itemVertexCount_] = ItemGraphVertex(itemId);
+    itemVertices_[itemVertexCount_] = ItemGraphVertex{itemId, nullptr};
     return itemVertexCount_++;
 }
 
-void TrustGraph::upsertUserDirectedEdge(int fromUserId,
-                                        int toUserId,
-                                        double amount,
-                                        bool isDisputed) {
-    int fromIdx = getOrCreateUserVertexIndex(fromUserId);
-    getOrCreateUserVertexIndex(toUserId);
-
-    TrustEdgeNode* cur = userVertices_[fromIdx].adjHead;
-    while (cur != nullptr) {
-        if (cur->neighborUserId == toUserId) {
-            if (isDisputed) {
-                cur->disputedDeals++;
-            } else {
-                cur->successfulDeals++;
-            }
+void TrustGraph::upsertUserEdge(int fromId, int toId, double amount, bool isDisputed) {
+    int fromIdx = getOrCreateUserIndex(fromId);
+    getOrCreateUserIndex(toId);
+    for (TrustEdgeNode* cur = userVertices_[fromIdx].adjHead; cur; cur = cur->next) {
+        if (cur->neighborUserId == toId) {
+            if (isDisputed) cur->disputedDeals++;
+            else cur->successfulDeals++;
             cur->totalVolume += amount;
             return;
         }
-        cur = cur->next;
     }
-
-    TrustEdgeNode* edge = new TrustEdgeNode(
-        toUserId,
-        isDisputed ? 0 : 1,
-        isDisputed ? 1 : 0,
-        amount);
-    edge->next = userVertices_[fromIdx].adjHead;
-    userVertices_[fromIdx].adjHead = edge;
+    userVertices_[fromIdx].adjHead = new TrustEdgeNode(
+        toId, isDisputed ? 0 : 1, isDisputed ? 1 : 0, amount, userVertices_[fromIdx].adjHead);
 }
 
-void TrustGraph::upsertItemDirectedEdge(int fromItemId,
-                                        int toItemId,
-                                        int weightDelta) {
-    int fromIdx = getOrCreateItemVertexIndex(fromItemId);
-    getOrCreateItemVertexIndex(toItemId);
-
-    CoBidEdgeNode* cur = itemVertices_[fromIdx].adjHead;
-    while (cur != nullptr) {
-        if (cur->neighborItemId == toItemId) {
-            cur->weight += weightDelta;
+void TrustGraph::upsertItemEdge(int fromId, int toId, int weight) {
+    int fromIdx = getOrCreateItemIndex(fromId);
+    getOrCreateItemIndex(toId);
+    for (CoBidEdgeNode* cur = itemVertices_[fromIdx].adjHead; cur; cur = cur->next) {
+        if (cur->neighborItemId == toId) {
+            cur->weight += weight;
             return;
         }
-        cur = cur->next;
     }
-
-    CoBidEdgeNode* edge = new CoBidEdgeNode(toItemId, weightDelta);
-    edge->next = itemVertices_[fromIdx].adjHead;
-    itemVertices_[fromIdx].adjHead = edge;
+    itemVertices_[fromIdx].adjHead = new CoBidEdgeNode(toId, weight, itemVertices_[fromIdx].adjHead);
 }
 
-void TrustGraph::dfsTrustComponentRecursive(int vertexIndex,
-                                            bool* visited,
-                                            int depth,
-                                            int maxDepth,
-                                            int* outVisitedUserIds,
-                                            int& visitedCount,
-                                            int& totalSuccessDeals,
-                                            int& totalDisputedDeals) const {
-    if (vertexIndex < 0 || vertexIndex >= userVertexCount_ || visited[vertexIndex]) {
-        return;
-    }
-
-    visited[vertexIndex] = true;
-    if (outVisitedUserIds != nullptr) {
-        outVisitedUserIds[visitedCount] = userVertices_[vertexIndex].userId;
-    }
-    visitedCount++;
-
-    if (depth >= maxDepth) {
-        return;
-    }
-
-    TrustEdgeNode* edge = userVertices_[vertexIndex].adjHead;
-    while (edge != nullptr) {
-        if (depth == 0) {
-            totalSuccessDeals += edge->successfulDeals;
-            totalDisputedDeals += edge->disputedDeals;
-        }
-        int neighborIdx = findUserVertexIndex(edge->neighborUserId);
-        if (neighborIdx >= 0 && !visited[neighborIdx]) {
-            dfsTrustComponentRecursive(neighborIdx,
-                                       visited,
-                                       depth + 1,
-                                       maxDepth,
-                                       outVisitedUserIds,
-                                       visitedCount,
-                                       totalSuccessDeals,
-                                       totalDisputedDeals);
-        }
-        edge = edge->next;
-    }
-}
-
-void TrustGraph::clear() {
-    for (int i = 0; i < userVertexCount_; i++) {
-        TrustEdgeNode* cur = userVertices_[i].adjHead;
-        while (cur != nullptr) {
-            TrustEdgeNode* nextEdge = cur->next;
-            delete cur;
-            cur = nextEdge;
-        }
-        userVertices_[i].adjHead = nullptr;
-    }
-    userVertexCount_ = 0;
-
-    for (int i = 0; i < itemVertexCount_; i++) {
-        CoBidEdgeNode* cur = itemVertices_[i].adjHead;
-        while (cur != nullptr) {
-            CoBidEdgeNode* nextEdge = cur->next;
-            delete cur;
-            cur = nextEdge;
-        }
-        itemVertices_[i].adjHead = nullptr;
-    }
-    itemVertexCount_ = 0;
-}
-
-void TrustGraph::recordCompletedTransaction(int buyerId,
-                                            int sellerId,
-                                            double amount,
-                                            bool isDisputed) {
-    if (buyerId <= 0 || sellerId <= 0 || buyerId == sellerId) {
-        return;
-    }
-    double cleanAmount = (amount > 0.0) ? amount : 0.0;
-    upsertUserDirectedEdge(buyerId, sellerId, cleanAmount, isDisputed);
-    upsertUserDirectedEdge(sellerId, buyerId, cleanAmount, isDisputed);
-}
-
-void TrustGraph::markTransactionDisputed(int buyerId, int sellerId) {
+void TrustGraph::updateDisputeEdge(int buyerId, int sellerId, bool makeDisputed) {
     int pairs[2][2] = {{buyerId, sellerId}, {sellerId, buyerId}};
     for (int p = 0; p < 2; p++) {
-        int idx = findUserVertexIndex(pairs[p][0]);
-        if (idx < 0) {
-            continue;
-        }
-        TrustEdgeNode* cur = userVertices_[idx].adjHead;
-        while (cur != nullptr) {
+        int idx = findUserIndex(pairs[p][0]);
+        if (idx < 0) continue;
+        for (TrustEdgeNode* cur = userVertices_[idx].adjHead; cur; cur = cur->next) {
             if (cur->neighborUserId == pairs[p][1]) {
-                if (cur->successfulDeals > 0) {
-                    cur->successfulDeals--;
-                }
-                cur->disputedDeals++;
-                break;
-            }
-            cur = cur->next;
-        }
-    }
-}
-
-void TrustGraph::resolveTransactionDispute(int buyerId, int sellerId) {
-    int pairs[2][2] = {{buyerId, sellerId}, {sellerId, buyerId}};
-    for (int p = 0; p < 2; p++) {
-        int idx = findUserVertexIndex(pairs[p][0]);
-        if (idx < 0) {
-            continue;
-        }
-        TrustEdgeNode* cur = userVertices_[idx].adjHead;
-        while (cur != nullptr) {
-            if (cur->neighborUserId == pairs[p][1]) {
-                if (cur->disputedDeals > 0) {
+                if (makeDisputed) {
+                    if (cur->successfulDeals > 0) cur->successfulDeals--;
+                    cur->disputedDeals++;
+                } else if (cur->disputedDeals > 0) {
                     cur->disputedDeals--;
                     cur->successfulDeals++;
                 }
                 break;
             }
-            cur = cur->next;
         }
     }
+}
+
+void TrustGraph::clear() {
+    for (int i = 0; i < userVertexCount_; i++) {
+        while (userVertices_[i].adjHead) {
+            TrustEdgeNode* next = userVertices_[i].adjHead->next;
+            delete userVertices_[i].adjHead;
+            userVertices_[i].adjHead = next;
+        }
+    }
+    userVertexCount_ = 0;
+
+    for (int i = 0; i < itemVertexCount_; i++) {
+        while (itemVertices_[i].adjHead) {
+            CoBidEdgeNode* next = itemVertices_[i].adjHead->next;
+            delete itemVertices_[i].adjHead;
+            itemVertices_[i].adjHead = next;
+        }
+    }
+    itemVertexCount_ = 0;
+}
+
+void TrustGraph::recordCompletedTransaction(int buyerId, int sellerId, double amount, bool isDisputed) {
+    if (buyerId <= 0 || sellerId <= 0 || buyerId == sellerId) return;
+    double cleanAmt = (amount > 0.0) ? amount : 0.0;
+    upsertUserEdge(buyerId, sellerId, cleanAmt, isDisputed);
+    upsertUserEdge(sellerId, buyerId, cleanAmt, isDisputed);
 }
 
 void TrustGraph::recordCoBiddingRelation(int itemIdA, int itemIdB, int weight) {
-    if (itemIdA <= 0 || itemIdB <= 0 || itemIdA == itemIdB || weight <= 0) {
-        return;
-    }
-    upsertItemDirectedEdge(itemIdA, itemIdB, weight);
-    upsertItemDirectedEdge(itemIdB, itemIdA, weight);
+    if (itemIdA <= 0 || itemIdB <= 0 || itemIdA == itemIdB || weight <= 0) return;
+    upsertItemEdge(itemIdA, itemIdB, weight);
+    upsertItemEdge(itemIdB, itemIdA, weight);
 }
 
-void TrustGraph::rebuildFromData(const Transaction* transactions,
-                                 int txCount,
-                                 const Bid* bids,
-                                 int bidCount) {
+void TrustGraph::rebuildFromData(const Transaction* transactions, int txCount,
+                                 const Bid* bids, int bidCount) {
     clear();
-
-    if (transactions != nullptr) {
-        for (int i = 0; i < txCount; i++) {
-            recordCompletedTransaction(transactions[i].buyerId,
-                                       transactions[i].sellerId,
-                                       transactions[i].finalPrice,
-                                       transactions[i].isDisputed);
-        }
+    for (int i = 0; i < txCount; i++) {
+        recordCompletedTransaction(transactions[i].buyerId, transactions[i].sellerId,
+                                   transactions[i].finalPrice, transactions[i].isDisputed);
     }
+    if (!bids || bidCount <= 0) return;
 
-    if (bids == nullptr || bidCount <= 0) {
-        return;
-    }
-
-    int* distinctBidders = new int[bidCount];
+    int* bidders = new int[bidCount];
     int bidderCount = 0;
     for (int i = 0; i < bidCount; i++) {
         if (!bids[i].isRetracted && bids[i].bidderId > 0 &&
-            !arrayHasInt(distinctBidders, bidderCount, bids[i].bidderId)) {
-            distinctBidders[bidderCount++] = bids[i].bidderId;
+            !arrayHasInt(bidders, bidderCount, bids[i].bidderId)) {
+            bidders[bidderCount++] = bids[i].bidderId;
         }
     }
 
-    int* bidderItems = new int[bidCount];
+    int* items = new int[bidCount];
     for (int b = 0; b < bidderCount; b++) {
-        int uid = distinctBidders[b];
         int itemCount = 0;
         for (int i = 0; i < bidCount; i++) {
-            if (!bids[i].isRetracted && bids[i].bidderId == uid &&
-                bids[i].itemId > 0 &&
-                !arrayHasInt(bidderItems, itemCount, bids[i].itemId)) {
-                bidderItems[itemCount++] = bids[i].itemId;
+            if (!bids[i].isRetracted && bids[i].bidderId == bidders[b] &&
+                bids[i].itemId > 0 && !arrayHasInt(items, itemCount, bids[i].itemId)) {
+                items[itemCount++] = bids[i].itemId;
             }
         }
         for (int i = 0; i < itemCount; i++) {
             for (int j = i + 1; j < itemCount; j++) {
-                recordCoBiddingRelation(bidderItems[i], bidderItems[j], 1);
+                recordCoBiddingRelation(items[i], items[j], 1);
             }
         }
     }
+    delete[] items;
+    delete[] bidders;
+}
 
-    delete[] bidderItems;
-    delete[] distinctBidders;
+// Recursive DFS: explores the seller's trading neighborhood to score trust.
+void TrustGraph::dfsTrustRec(int vertexIdx, bool* visited, int depth, int maxDepth,
+                             int* outIds, int& visitedCount, int& okDeals, int& dispDeals) const {
+    if (vertexIdx < 0 || vertexIdx >= userVertexCount_ || visited[vertexIdx]) return;
+    visited[vertexIdx] = true;
+    if (outIds) outIds[visitedCount] = userVertices_[vertexIdx].userId;
+    visitedCount++;
+    if (depth >= maxDepth) return;
+
+    for (TrustEdgeNode* e = userVertices_[vertexIdx].adjHead; e; e = e->next) {
+        if (depth == 0) {
+            okDeals += e->successfulDeals;
+            dispDeals += e->disputedDeals;
+        }
+        int nextIdx = findUserIndex(e->neighborUserId);
+        if (nextIdx >= 0 && !visited[nextIdx]) {
+            dfsTrustRec(nextIdx, visited, depth + 1, maxDepth, outIds, visitedCount, okDeals, dispDeals);
+        }
+    }
 }
 
 double TrustGraph::computeSellerTrustScoreDFS(int sellerId) const {
-    int startIdx = findUserVertexIndex(sellerId);
-    if (startIdx < 0) {
-        return 85.0; // Neutral baseline for sellers with no completed deals yet
-    }
+    int startIdx = findUserIndex(sellerId);
+    if (startIdx < 0) return 85.0;
 
-    bool* visited = new bool[userVertexCount_];
-    for (int i = 0; i < userVertexCount_; i++) {
-        visited[i] = false;
-    }
-
-    int visitedCount = 0;
-    int successDeals = 0;
-    int disputedDeals = 0;
-
-    dfsTrustComponentRecursive(startIdx,
-                               visited,
-                               0,
-                               2,
-                               nullptr,
-                               visitedCount,
-                               successDeals,
-                               disputedDeals);
+    bool* visited = new bool[userVertexCount_]();
+    int visitedCount = 0, okDeals = 0, dispDeals = 0;
+    dfsTrustRec(startIdx, visited, 0, 2, nullptr, visitedCount, okDeals, dispDeals);
     delete[] visited;
 
-    int connectedPartners = (visitedCount > 0) ? (visitedCount - 1) : 0;
-    double score = 85.0 + (successDeals * 3.0) + (connectedPartners * 1.5) - (disputedDeals * 20.0);
-
-    if (score < 0.0) {
-        score = 0.0;
-    } else if (score > 100.0) {
-        score = 100.0;
-    }
+    int partners = (visitedCount > 0) ? (visitedCount - 1) : 0;
+    double score = 85.0 + (okDeals * 3.0) + (partners * 1.5) - (dispDeals * 20.0);
+    if (score < 0.0) score = 0.0;
+    if (score > 100.0) score = 100.0;
     return score;
 }
 
-int TrustGraph::getTrustedNetworkReachDFS(int startUserId,
-                                          int*& outConnectedUserIds) const {
-    int startIdx = findUserVertexIndex(startUserId);
-    if (startIdx < 0) {
-        outConnectedUserIds = nullptr;
-        return 0;
+int TrustGraph::getTrustedNetworkReachDFS(int startUserId, int*& outConnectedUserIds) const {
+    int startIdx = findUserIndex(startUserId);
+    if (startIdx < 0) { outConnectedUserIds = nullptr; return 0; }
+
+    bool* visited = new bool[userVertexCount_]();
+    int* temp = new int[userVertexCount_];
+    int visitedCount = 0, ok = 0, disp = 0;
+    dfsTrustRec(startIdx, visited, 0, userVertexCount_, temp, visitedCount, ok, disp);
+
+    int partners = (visitedCount > 1) ? (visitedCount - 1) : 0;
+    outConnectedUserIds = (partners > 0) ? new int[partners] : nullptr;
+    int n = 0;
+    for (int i = 0; i < visitedCount; i++) {
+        if (temp[i] != startUserId) outConnectedUserIds[n++] = temp[i];
     }
-
-    bool* visited = new bool[userVertexCount_];
-    for (int i = 0; i < userVertexCount_; i++) {
-        visited[i] = false;
-    }
-    int* tempVisited = new int[userVertexCount_];
-    int visitedCount = 0;
-    int dummySuccess = 0;
-    int dummyDispute = 0;
-
-    dfsTrustComponentRecursive(startIdx,
-                               visited,
-                               0,
-                               userVertexCount_,
-                               tempVisited,
-                               visitedCount,
-                               dummySuccess,
-                               dummyDispute);
-
-    int partnerCount = (visitedCount > 1) ? (visitedCount - 1) : 0;
-    if (partnerCount == 0) {
-        outConnectedUserIds = nullptr;
-    } else {
-        outConnectedUserIds = new int[partnerCount];
-        int writeIdx = 0;
-        for (int i = 0; i < visitedCount; i++) {
-            if (tempVisited[i] != startUserId) {
-                outConnectedUserIds[writeIdx++] = tempVisited[i];
-            }
-        }
-    }
-
-    delete[] tempVisited;
+    delete[] temp;
     delete[] visited;
-    return partnerCount;
+    return partners;
 }
 
-int TrustGraph::recommendSimilarItemsBFS(int seedItemId,
-                                         int maxResults,
-                                         int*& outRecommendedItemIds) const {
-    int seedIdx = findItemVertexIndex(seedItemId);
-    if (seedIdx < 0 || maxResults <= 0 || itemVertexCount_ <= 1) {
-        outRecommendedItemIds = nullptr;
+// BFS over co-bidding item graph up to 2 hops to rank related items.
+int TrustGraph::runCoBidBFS(const int* seedIndices, int seedCount, int maxResults, int*& outIds) const {
+    if (seedCount <= 0 || maxResults <= 0 || itemVertexCount_ <= 1) {
+        outIds = nullptr;
         return 0;
     }
 
-    bool* visited = new bool[itemVertexCount_];
-    int* bfsQueue = new int[itemVertexCount_];
-    int* depthArr = new int[itemVertexCount_];
-    int* candidateIds = new int[itemVertexCount_];
-    int* candidateScore = new int[itemVertexCount_];
+    bool* visited = new bool[itemVertexCount_]();
+    int* queue = new int[itemVertexCount_];
+    int* depth = new int[itemVertexCount_]();
+    int* candIds = new int[itemVertexCount_];
+    int* candScore = new int[itemVertexCount_];
 
-    for (int i = 0; i < itemVertexCount_; i++) {
-        visited[i] = false;
-        depthArr[i] = 0;
+    int front = 0, rear = 0;
+    for (int i = 0; i < seedCount; i++) {
+        int idx = seedIndices[i];
+        if (idx >= 0 && !visited[idx]) {
+            visited[idx] = true;
+            queue[rear++] = idx;
+        }
     }
 
-    int qFront = 0;
-    int qRear = 0;
-    visited[seedIdx] = true;
-    bfsQueue[qRear++] = seedIdx;
-
-    int candidateCount = 0;
-
-    while (qFront < qRear) {
-        int curIdx = bfsQueue[qFront++];
-        int curDepth = depthArr[curIdx];
-        if (curDepth >= 2) {
-            continue;
-        }
-
-        CoBidEdgeNode* edge = itemVertices_[curIdx].adjHead;
-        while (edge != nullptr) {
-            int nextIdx = findItemVertexIndex(edge->neighborItemId);
+    int candCount = 0;
+    while (front < rear) {
+        int cur = queue[front++];
+        if (depth[cur] >= 2) continue;
+        for (CoBidEdgeNode* e = itemVertices_[cur].adjHead; e; e = e->next) {
+            int nextIdx = findItemIndex(e->neighborItemId);
             if (nextIdx >= 0 && !visited[nextIdx]) {
                 visited[nextIdx] = true;
-                depthArr[nextIdx] = curDepth + 1;
-                bfsQueue[qRear++] = nextIdx;
-
-                int hopBonus = (curDepth == 0) ? 1000 : 100;
-                candidateIds[candidateCount] = itemVertices_[nextIdx].itemId;
-                candidateScore[candidateCount] = hopBonus + edge->weight;
-                candidateCount++;
+                depth[nextIdx] = depth[cur] + 1;
+                queue[rear++] = nextIdx;
+                candIds[candCount] = itemVertices_[nextIdx].itemId;
+                candScore[candCount] = ((depth[cur] == 0) ? 1000 : 100) + e->weight;
+                candCount++;
             }
-            edge = edge->next;
         }
     }
 
-    for (int i = 1; i < candidateCount; i++) {
-        int keyId = candidateIds[i];
-        int keyScore = candidateScore[i];
-        int j = i - 1;
-        while (j >= 0 && candidateScore[j] < keyScore) {
-            candidateIds[j + 1] = candidateIds[j];
-            candidateScore[j + 1] = candidateScore[j];
+    for (int i = 1; i < candCount; i++) {
+        int id = candIds[i], sc = candScore[i], j = i - 1;
+        while (j >= 0 && candScore[j] < sc) {
+            candIds[j + 1] = candIds[j];
+            candScore[j + 1] = candScore[j];
             j--;
         }
-        candidateIds[j + 1] = keyId;
-        candidateScore[j + 1] = keyScore;
+        candIds[j + 1] = id;
+        candScore[j + 1] = sc;
     }
 
-    int resultCount = (candidateCount < maxResults) ? candidateCount : maxResults;
-    if (resultCount == 0) {
-        outRecommendedItemIds = nullptr;
-    } else {
-        outRecommendedItemIds = new int[resultCount];
-        for (int i = 0; i < resultCount; i++) {
-            outRecommendedItemIds[i] = candidateIds[i];
-        }
-    }
+    int count = (candCount < maxResults) ? candCount : maxResults;
+    outIds = (count > 0) ? new int[count] : nullptr;
+    for (int i = 0; i < count; i++) outIds[i] = candIds[i];
 
-    delete[] candidateScore;
-    delete[] candidateIds;
-    delete[] depthArr;
-    delete[] bfsQueue;
+    delete[] candScore;
+    delete[] candIds;
+    delete[] depth;
+    delete[] queue;
     delete[] visited;
-    return resultCount;
+    return count;
 }
 
-int TrustGraph::recommendItemsForBidderBFS(int bidderId,
-                                           const Bid* allBids,
-                                           int bidCount,
-                                           int maxResults,
-                                           int*& outRecommendedItemIds) const {
-    if (bidderId <= 0 || allBids == nullptr || bidCount <= 0 ||
-        maxResults <= 0 || itemVertexCount_ <= 1) {
+int TrustGraph::recommendItemsForBidderBFS(int bidderId, const Bid* allBids, int bidCount,
+                                           int maxResults, int*& outRecommendedItemIds) const {
+    if (bidderId <= 0 || !allBids || bidCount <= 0) {
         outRecommendedItemIds = nullptr;
         return 0;
     }
-
-    bool* visited = new bool[itemVertexCount_];
-    int* bfsQueue = new int[itemVertexCount_];
-    int* depthArr = new int[itemVertexCount_];
-    int* candidateIds = new int[itemVertexCount_];
-    int* candidateScore = new int[itemVertexCount_];
-
-    for (int i = 0; i < itemVertexCount_; i++) {
-        visited[i] = false;
-        depthArr[i] = 0;
-    }
-
-    int qFront = 0;
-    int qRear = 0;
-
+    int* seeds = new int[bidCount];
+    int seedCount = 0;
     for (int i = 0; i < bidCount; i++) {
         if (!allBids[i].isRetracted && allBids[i].bidderId == bidderId) {
-            int idx = findItemVertexIndex(allBids[i].itemId);
-            if (idx >= 0 && !visited[idx]) {
-                visited[idx] = true;
-                depthArr[idx] = 0;
-                bfsQueue[qRear++] = idx;
-            }
+            int idx = findItemIndex(allBids[i].itemId);
+            if (idx >= 0) seeds[seedCount++] = idx;
         }
     }
-
-    int candidateCount = 0;
-    while (qFront < qRear) {
-        int curIdx = bfsQueue[qFront++];
-        int curDepth = depthArr[curIdx];
-        if (curDepth >= 2) {
-            continue;
-        }
-
-        CoBidEdgeNode* edge = itemVertices_[curIdx].adjHead;
-        while (edge != nullptr) {
-            int nextIdx = findItemVertexIndex(edge->neighborItemId);
-            if (nextIdx >= 0 && !visited[nextIdx]) {
-                visited[nextIdx] = true;
-                depthArr[nextIdx] = curDepth + 1;
-                bfsQueue[qRear++] = nextIdx;
-
-                int hopBonus = (curDepth == 0) ? 1000 : 100;
-                candidateIds[candidateCount] = itemVertices_[nextIdx].itemId;
-                candidateScore[candidateCount] = hopBonus + edge->weight;
-                candidateCount++;
-            }
-            edge = edge->next;
-        }
-    }
-
-    for (int i = 1; i < candidateCount; i++) {
-        int keyId = candidateIds[i];
-        int keyScore = candidateScore[i];
-        int j = i - 1;
-        while (j >= 0 && candidateScore[j] < keyScore) {
-            candidateIds[j + 1] = candidateIds[j];
-            candidateScore[j + 1] = candidateScore[j];
-            j--;
-        }
-        candidateIds[j + 1] = keyId;
-        candidateScore[j + 1] = keyScore;
-    }
-
-    int resultCount = (candidateCount < maxResults) ? candidateCount : maxResults;
-    if (resultCount == 0) {
-        outRecommendedItemIds = nullptr;
-    } else {
-        outRecommendedItemIds = new int[resultCount];
-        for (int i = 0; i < resultCount; i++) {
-            outRecommendedItemIds[i] = candidateIds[i];
-        }
-    }
-
-    delete[] candidateScore;
-    delete[] candidateIds;
-    delete[] depthArr;
-    delete[] bfsQueue;
-    delete[] visited;
-    return resultCount;
-}
-
-int TrustGraph::getUserVertexCount() const {
-    return userVertexCount_;
-}
-
-int TrustGraph::getItemVertexCount() const {
-    return itemVertexCount_;
+    int res = runCoBidBFS(seeds, seedCount, maxResults, outRecommendedItemIds);
+    delete[] seeds;
+    return res;
 }
