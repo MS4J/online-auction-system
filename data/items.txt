@@ -1,7 +1,5 @@
-# itemId|title|description|categoryId|categoryName|sellerId|sellerUsername|basePrice|currentHighestBid|leadingBidderId|leadingBidderUsername|bidCount|createdAt|closingTime|status|isFeatured
-1|MacBook Pro 16 M3 Pro|18GB RAM, 512GB SSD, Space Black, lightly used with box.|2|Laptops & Computers|2|ali_seller|420000.00|0.00|-1|None|0|1796819230|1796992030|ACTIVE|1
-2|iPhone 15 Pro Max 256GB|PTA approved, Natural Titanium, 98% battery health.|3|Smartphones|2|ali_seller|290000.00|0.00|-1|None|0|1796819230|1796884030|ACTIVE|1
-3|Sony Alpha A7 IV Mirrorless Camera|Full-frame 33MP body with 28-70mm kit lens and 2 batteries.|4|Cameras & Audio|3|sara_auctions|360000.00|0.00|-1|None|0|1796819230|1797078430|ACTIVE|0
-4|Honda Civic RS Turbo 2022|First owner, 24,000 km driven, bumper-to-bumper genuine.|6|Cars|3|sara_auctions|7800000.00|0.00|-1|None|0|1796819230|1797251230|ACTIVE|1
-5|Vintage Mughal Silver Rupee Coin|Authenticated 17th-century collector coin in protective slab.|9|Rare Coins|3|sara_auctions|45000.00|0.00|-1|None|0|1796819230|1796862430|ACTIVE|0
-6|Ergonomic Mesh Executive Study Chair|Adjustable lumbar support, aluminum base, ideal for long coding sessions.|13|Furniture|2|ali_seller|28000.00|0.00|-1|None|0|1796819230|1796948830|ACTIVE|0
+1|MacBook Pro 16|2|Laptops|2|ali_seller|420000.00|0.00|-1|None|0|1797716617|0
+2|iPhone 15 Pro|3|Smartphones|2|ali_seller|290000.00|0.00|-1|None|0|1797630217|0
+3|Honda Civic 2022|5|Cars|2|ali_seller|7800000.00|0.00|-1|None|0|1797803017|0
+4|Study Chair|8|Furniture|2|ali_seller|28000.00|0.00|-1|None|0|1797673417|0
+5|corolla 2000|5|Cars|2|ali_seller|100.00|100000000.00|3|hamza_bidder|1|1797562606|0

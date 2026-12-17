@@ -1,6 +1,3 @@
-# userId|username|password|fullName|email|securityQuestion|securityAnswer|role|status|isVerified|trustScore
-1|admin|admin123|System Administrator|admin@giki.edu.pk|Institute short name?|GIKI|ADMIN|ACTIVE|1|100.00
-2|ali_seller|pass1234|Ali Khan|ali.seller@giki.edu.pk|Favorite city?|Islamabad|SELLER|ACTIVE|1|100.00
-3|sara_auctions|pass1234|Sara Ahmed|sara.auctions@giki.edu.pk|First pet name?|Milo|SELLER|ACTIVE|1|100.00
-4|hamza_bidder|pass1234|Hamza Tariq|hamza.bidder@giki.edu.pk|Favorite color?|Blue|BIDDER|ACTIVE|1|100.00
-5|ayesha_buyer|pass1234|Ayesha Malik|ayesha.buyer@giki.edu.pk|Birth month?|March|BIDDER|ACTIVE|1|100.00
+1|admin|admin123|System Admin|2|0|1
+2|ali_seller|pass1234|Ali Khan|1|0|0
+3|hamza_bidder|pass1234|Hamza Tariq|0|0|0

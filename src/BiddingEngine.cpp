@@ -3,192 +3,120 @@
 
 #include "Models.cpp"
 
-// Binary Max-Heap (Priority Queue): highest bid amount is always at index 0.
-class MaxBidHeap {
-private:
-    Bid* heap_;
-    int size_;
-    int capacity_;
+// Singly Linked List Node kept sorted by highest bid amount (Lab 02).
+struct BidNode {
+    Bid data;
+    BidNode* next;
+    BidNode(Bid b) { data = b; next = NULL; }
+};
 
-    bool hasHigherPriority(const Bid& a, const Bid& b) const {
-        if (a.amount != b.amount) return a.amount > b.amount;
-        if (a.timestamp != b.timestamp) return a.timestamp < b.timestamp;
-        return a.bidId < b.bidId;
-    }
-
-    void siftUp(int index) {
-        while (index > 0) {
-            int parent = (index - 1) / 2;
-            if (!hasHigherPriority(heap_[index], heap_[parent])) break;
-            Bid tmp = heap_[index];
-            heap_[index] = heap_[parent];
-            heap_[parent] = tmp;
-            index = parent;
-        }
-    }
-
-    void siftDown(int index) {
-        while (true) {
-            int left = 2 * index + 1;
-            int right = 2 * index + 2;
-            int best = index;
-            if (left < size_ && hasHigherPriority(heap_[left], heap_[best])) best = left;
-            if (right < size_ && hasHigherPriority(heap_[right], heap_[best])) best = right;
-            if (best == index) break;
-            Bid tmp = heap_[index];
-            heap_[index] = heap_[best];
-            heap_[best] = tmp;
-            index = best;
-        }
-    }
-
+class BiddingEngine {
 public:
-    MaxBidHeap() : size_(0), capacity_(16) { heap_ = new Bid[capacity_]; }
-    ~MaxBidHeap() { delete[] heap_; }
+    int itemIds[MAX];
+    BidNode* heads[MAX];
+    int listCount;
+    int nextBidId;
 
-    void push(const Bid& bid) {
-        if (size_ >= capacity_) growArray(heap_, size_, capacity_);
-        heap_[size_] = bid;
-        siftUp(size_++);
+    BiddingEngine() {
+        listCount = 0;
+        nextBidId = 1;
+        for (int i = 0; i < MAX; i++) { itemIds[i] = -1; heads[i] = NULL; }
     }
 
-    bool peekMax(Bid& outTopBid) const {
-        if (size_ <= 0) return false;
-        outTopBid = heap_[0];
+    int findList(int itemId, bool createIfMissing) {
+        for (int i = 0; i < listCount; i++) {
+            if (itemIds[i] == itemId) return i;
+        }
+        if (!createIfMissing || listCount >= MAX) return -1;
+        itemIds[listCount] = itemId;
+        heads[listCount] = NULL;
+        return listCount++;
+    }
+
+    void insertBid(int itemId, Bid b) {
+        if (b.id >= nextBidId) nextBidId = b.id + 1;
+        int idx = findList(itemId, true);
+        if (idx < 0) return;
+
+        BidNode* node = new BidNode(b);
+        if (heads[idx] == NULL || b.amount > heads[idx]->data.amount) {
+            node->next = heads[idx];
+            heads[idx] = node;
+        } else {
+            BidNode* cur = heads[idx];
+            while (cur->next != NULL && cur->next->data.amount >= b.amount) cur = cur->next;
+            node->next = cur->next;
+            cur->next = node;
+        }
+    }
+
+    void syncItem(AuctionItem& item) {
+        int idx = findList(item.id, false);
+        if (idx < 0 || heads[idx] == NULL) {
+            item.highestBid = 0;
+            item.leaderId = -1;
+            item.leaderName = "None";
+            item.bidCount = 0;
+            return;
+        }
+        item.highestBid = heads[idx]->data.amount;
+        item.leaderId = heads[idx]->data.bidderId;
+        item.leaderName = heads[idx]->data.bidderName;
+        int c = 0;
+        for (BidNode* cur = heads[idx]; cur != NULL; cur = cur->next) c++;
+        item.bidCount = c;
+    }
+
+    bool placeBid(AuctionItem& item, User& bidder, double amount, Bid& outBid, int& prevLeaderId) {
+        prevLeaderId = -1;
+        if (item.status != AUCTION_ACTIVE || bidder.id == item.sellerId) return false;
+        if (item.bidCount == 0 && amount < item.basePrice) return false;
+        if (item.bidCount > 0 && amount <= item.highestBid) return false;
+
+        if (item.bidCount > 0 && item.leaderId != bidder.id) prevLeaderId = item.leaderId;
+
+        Bid b;
+        b.id = nextBidId++;
+        b.itemId = item.id;
+        b.bidderId = bidder.id;
+        b.bidderName = bidder.username;
+        b.amount = amount;
+        b.timestamp = nowTime();
+        b.retracted = false;
+
+        insertBid(item.id, b);
+        syncItem(item);
+        outBid = b;
         return true;
     }
 
-    bool extractMax(Bid& outTopBid) {
-        if (size_ <= 0) return false;
-        outTopBid = heap_[0];
-        heap_[0] = heap_[--size_];
-        if (size_ > 0) siftDown(0);
-        return true;
-    }
-
-    bool removeBidById(int bidId) {
-        for (int i = 0; i < size_; i++) {
-            if (heap_[i].bidId == bidId) {
-                heap_[i] = heap_[--size_];
-                if (i < size_) {
-                    siftUp(i);
-                    siftDown(i);
-                }
+    bool removeBid(AuctionItem& item, int bidId) {
+        int idx = findList(item.id, false);
+        if (idx < 0) return false;
+        BidNode* prev = NULL;
+        BidNode* cur = heads[idx];
+        while (cur != NULL) {
+            if (cur->data.id == bidId) {
+                if (prev == NULL) heads[idx] = cur->next;
+                else prev->next = cur->next;
+                delete cur;
+                syncItem(item);
                 return true;
             }
+            prev = cur;
+            cur = cur->next;
         }
         return false;
     }
 
-    int size() const { return size_; }
-};
-
-struct ItemHeapEntry {
-    int itemId = -1;
-    MaxBidHeap* heap = nullptr;
-};
-
-// Dynamic array mapping each item ID to its MaxBidHeap.
-class BiddingEngine {
-private:
-    ItemHeapEntry* entries_;
-    int entryCount_;
-    int entryCapacity_;
-    int nextBidId_;
-
-    MaxBidHeap* findHeap(int itemId) const {
-        if (itemId <= 0) return nullptr;
-        for (int i = 0; i < entryCount_; i++) {
-            if (entries_[i].itemId == itemId) return entries_[i].heap;
-        }
-        return nullptr;
-    }
-
-    MaxBidHeap* getOrCreateHeap(int itemId) {
-        MaxBidHeap* existing = findHeap(itemId);
-        if (existing) return existing;
-
-        if (entryCount_ >= entryCapacity_) growArray(entries_, entryCount_, entryCapacity_);
-        MaxBidHeap* h = new MaxBidHeap();
-        entries_[entryCount_++] = ItemHeapEntry{itemId, h};
-        return h;
-    }
-
-    void syncItemFromHeap(AuctionItem& item, MaxBidHeap* heap) {
-        Bid top;
-        if (heap && heap->peekMax(top)) {
-            item.currentHighestBid = top.amount;
-            item.leadingBidderId = top.bidderId;
-            item.leadingBidderUsername = top.bidderUsername;
-            item.bidCount = heap->size();
-        } else {
-            item.currentHighestBid = 0.0;
-            item.leadingBidderId = -1;
-            item.leadingBidderUsername = "None";
-            item.bidCount = 0;
-        }
-    }
-
-public:
-    BiddingEngine() : entryCount_(0), entryCapacity_(32), nextBidId_(1) {
-        entries_ = new ItemHeapEntry[entryCapacity_];
-    }
-
-    ~BiddingEngine() {
-        clear();
-        delete[] entries_;
-    }
-
-    void clear() {
-        for (int i = 0; i < entryCount_; i++) delete entries_[i].heap;
-        entryCount_ = 0;
-        nextBidId_ = 1;
-    }
-
-    bool placeBid(AuctionItem& item, int bidderId, const string& bidderUsername,
-                  double amount, Bid& outCreatedBid, int& outPreviousLeaderId,
-                  string* outError = nullptr) {
-        outPreviousLeaderId = -1;
-        if (item.status != AuctionStatus::ACTIVE)
-            return failMsg(outError, "Cannot bid: auction is not ACTIVE (status: " + auctionStatusToString(item.status) + ").");
-        if (item.isExpired()) return failMsg(outError, "Cannot bid: this auction has already expired.");
-        if (bidderId == item.sellerId) return failMsg(outError, "Sellers cannot place bids on their own listings.");
-        if (amount <= 0.0) return failMsg(outError, "Bid amount must be greater than zero.");
-
-        if (item.bidCount == 0 && amount < item.basePrice)
-            return failMsg(outError, "Opening bid must be at least the base price (PKR " + formatMoney(item.basePrice) + ").");
-        if (item.bidCount > 0 && amount <= item.currentHighestBid)
-            return failMsg(outError, "Bid must strictly exceed the current highest bid (PKR " + formatMoney(item.currentHighestBid) + ").");
-
-        if (item.bidCount > 0 && item.leadingBidderId > 0 && item.leadingBidderId != bidderId) {
-            outPreviousLeaderId = item.leadingBidderId;
-        }
-
-        Bid newBid{nextBidId_++, item.itemId, bidderId, bidderUsername, amount, getCurrentTimestamp(), false};
-        MaxBidHeap* heap = getOrCreateHeap(item.itemId);
-        heap->push(newBid);
-        syncItemFromHeap(item, heap);
-        outCreatedBid = newBid;
+    bool extractWinner(int itemId, Bid& outBid) {
+        int idx = findList(itemId, false);
+        if (idx < 0 || heads[idx] == NULL) return false;
+        BidNode* top = heads[idx];
+        outBid = top->data;
+        heads[idx] = top->next;
+        delete top;
         return true;
-    }
-
-    void loadHistoricalBid(const Bid& bid) {
-        if (bid.bidId >= nextBidId_) nextBidId_ = bid.bidId + 1;
-        if (!bid.isRetracted && bid.itemId > 0) {
-            getOrCreateHeap(bid.itemId)->push(bid);
-        }
-    }
-
-    bool removeRetractedBidAndSyncItem(AuctionItem& item, int bidId) {
-        MaxBidHeap* heap = findHeap(item.itemId);
-        if (!heap || !heap->removeBidById(bidId)) return false;
-        syncItemFromHeap(item, heap);
-        return true;
-    }
-
-    bool extractWinningBid(int itemId, Bid& outWinningBid) {
-        MaxBidHeap* heap = findHeap(itemId);
-        return heap ? heap->extractMax(outWinningBid) : false;
     }
 };
 
