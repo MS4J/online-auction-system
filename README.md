@@ -54,7 +54,6 @@ A console-based **Online Auction Management System** built from scratch in **C++
 │   ├── FileStorage.cpp       # Pipe-delimited ('|') File I/O & demo data seeding
 │   └── main.cpp              # Entry point & AuctionApp controller (includes module .cpp files)
 ├── data/                     # Persistent text files (users, categories, items, bids, transactions, notifications, audit_logs)
-├── info.md                   # Detailed mapping of every DSA concept to its file & implementation
 └── README.md                 # Project overview and build instructions
 ```
 
