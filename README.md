@@ -45,7 +45,7 @@ A console-based **Online Auction Management System** built from scratch in **C++
 ├── src/                      # Self-contained C++17 modules (header files merged into .cpp)
 │   ├── Models.cpp            # Shared structs, enums, dynamic array helper & sanitization utilities
 │   ├── UserManager.cpp       # Dynamic array store for user accounts, auth & Insertion Sort export
-│   ├── CategoryTree.cpp      # General N-ary Tree (First-Child / Next-Sibling) + Recursion + BFS
+│   ├── CategoryTree.cpp      # Binary Tree + Recursion + BFS
 │   ├── ItemCatalog.cpp       # Dynamic Array + Merge/Insertion/Bubble Sort + Binary Search
 │   ├── BiddingEngine.cpp     # Per-item Array-based Binary Max-Heap (Priority Queue)
 │   ├── BidHistory.cpp        # Doubly Linked List + Array Stack (Undo) + Linked-List Stack (Audit Trail)
@@ -63,9 +63,9 @@ A console-based **Online Auction Management System** built from scratch in **C++
 - [x] **Arrays** (dynamic resizing arrays for users, catalogs, heaps, stacks, circular queues, transactions, sorting & searching)
 - [x] **Linked Lists** (Singly, Doubly, and Circular linked lists)
 - [x] **Stacks & Queues** (Array-based & Linked-List Stacks; Circular Array & Linked-List Queues + Tree BFS)
-- [x] **Recursion** (N-ary tree operations, Merge Sort, Binary Search)
+- [x] **Recursion** (Binary tree operations, Merge Sort, Binary Search)
 - [x] **Sorting Algorithms** (Merge Sort, Insertion Sort, Bubble Sort)
-- [x] **Trees** (General N-ary Category Tree with recursive DFS & queue-based BFS level-order traversal)
+- [x] **Trees** (Binary Category Tree with recursive DFS & queue-based BFS level-order traversal)
 - [x] **File Handling** (Persistent pipe-delimited `data/*.txt` storage with delimiter sanitization)
 - [x] **Classes with Nodes** (6 dedicated custom Node structs across modules)
 - [x] **Time Complexity Analysis** (Big-O documented per concept below)
@@ -77,7 +77,7 @@ A console-based **Online Auction Management System** built from scratch in **C++
 | # | DSA Concept | Where Used (Files, Classes & Node Structs) | Core Time Complexity | Space |
 |---|---|---|---|---|
 | 1 | **Dynamic Resizing Arrays** | `UserManager::users_`, `ItemCatalog::items_`, `MaxBidHeap`, `BiddingEngine::entries_`, `BidUndoArrayStack`, `ClosingArrayQueue`, `NotificationQueue::dispatchedInbox_`, `AuctionApp::transactions_`, `FileStorage` | `O(1)` index, `O(1)` amortized append, `O(n)` resize/delete | `O(N)` |
-| 2 | **General N-ary Tree (LCRS), Recursion & BFS** | `CategoryTree` (`CategoryNode`: `parent`, `firstChild`, `nextSibling`, 8 recursive helpers + `formatCategoryTreeBFS`), plus recursive Merge Sort & Binary Search | `O(N)` search/display/BFS, `O(K)` subtree collect, `O(H)` path | `O(N)` + `O(H)` stack |
+| 2 | **Binary Tree, Recursion & BFS** | `CategoryTree` (`CategoryNode`: `parent`, `firstChild`, `nextSibling`, recursive DFS & BFS), plus recursive Merge Sort & Binary Search | `O(N)` search/display/BFS, `O(K)` subtree collect | `O(N)` + `O(H)` stack |
 | 3 | **Binary Max-Heap (Priority Queue)** | `MaxBidHeap` in `BiddingEngine` (`src/BiddingEngine.cpp`: `push`, `peekMax`, `extractMax`, `removeBidById`) | `O(1)` peek max, `O(log m)` push/extract, `O(m)` remove-by-ID | `O(m)` per item |
 | 4 | **Linked Lists (Singly, Doubly & Circular)** | **Singly:** `WatchlistSinglyList` (`WatchlistNode`) · **Doubly:** `BidHistory` (`BidHistoryNode`: forward & reverse) · **Circular:** `FeaturedCircularList` (`FeaturedTickerNode`) | `O(1)` head/tail insert & ticker step; `O(n)` search/filter | `O(N)` |
 | 5 | **Stacks (Array & Linked List)** | `BidUndoArrayStack` (bid retraction/undo) & `AuditLinkedListStack` (`AuditStackNode`, Admin LIFO audit trail) in `BidHistory` | `O(1)` push/pop/peek; `O(K)` multi-user undo search | `O(N)` |

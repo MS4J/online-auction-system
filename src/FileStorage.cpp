@@ -31,7 +31,7 @@ public:
     void saveCategoryRec(ofstream& out, CategoryNode* node) {
         if (node == NULL) return;
         if (node->data.id > 0) {
-            out << node->data.id << "|" << node->data.parentId << "|" << node->data.name << "\n";
+            out << node->data.id << "|" << node->data.parentId << "|" << node->data.name << endl;
         }
         for (CategoryNode* c = node->firstChild; c != NULL; c = c->nextSibling) {
             saveCategoryRec(out, c);
@@ -48,7 +48,7 @@ public:
         for (int i = 0; i < um.count; i++) {
             User& u = um.users[i];
             fu << u.id << "|" << u.username << "|" << u.password << "|" << u.fullName
-               << "|" << (int)u.role << "|" << (int)u.status << "|" << (u.verified ? 1 : 0) << "\n";
+               << "|" << (int)u.role << "|" << (int)u.status << "|" << (u.verified ? 1 : 0) << endl;
         }
         ofstream fc((dir + "/categories.txt").c_str());
         saveCategoryRec(fc, ct.root);
@@ -59,18 +59,18 @@ public:
             fi << it.id << "|" << it.title << "|" << it.categoryId << "|" << it.categoryName
                << "|" << it.sellerId << "|" << it.sellerName << "|" << formatMoney(it.basePrice)
                << "|" << formatMoney(it.highestBid) << "|" << it.leaderId << "|" << it.leaderName
-               << "|" << it.bidCount << "|" << it.closingTime << "|" << (int)it.status << "\n";
+               << "|" << it.bidCount << "|" << it.closingTime << "|" << (int)it.status << endl;
         }
         ofstream fb((dir + "/bids.txt").c_str());
         for (BidHistoryNode* cur = bh.head; cur != NULL; cur = cur->next) {
             Bid& b = cur->data;
             fb << b.id << "|" << b.itemId << "|" << b.bidderId << "|" << b.bidderName
-               << "|" << formatMoney(b.amount) << "|" << b.timestamp << "|" << (b.retracted ? 1 : 0) << "\n";
+               << "|" << formatMoney(b.amount) << "|" << b.timestamp << "|" << (b.retracted ? 1 : 0) << endl;
         }
         ofstream fn((dir + "/notifications.txt").c_str());
         for (int i = 0; i < nq.inboxCount; i++) {
             Notification& n = nq.inbox[i];
-            fn << n.id << "|" << n.userId << "|" << n.message << "|" << (n.isRead ? 1 : 0) << "\n";
+            fn << n.id << "|" << n.userId << "|" << n.message << "|" << (n.isRead ? 1 : 0) << endl;
         }
     }
 

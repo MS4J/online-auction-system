@@ -3,7 +3,7 @@
 
 #include "Models.cpp"
 
-// Singly Linked List Node kept sorted by highest bid amount (Lab 02).
+// Singly Linked List Node kept sorted by highest bid amount.
 struct BidNode {
     Bid data;
     BidNode* next;
@@ -33,6 +33,7 @@ public:
         return listCount++;
     }
 
+    // Insert bid in descending order so head is always the highest bid.
     void insertBid(int itemId, Bid b) {
         if (b.id >= nextBidId) nextBidId = b.id + 1;
         int idx = findList(itemId, true);

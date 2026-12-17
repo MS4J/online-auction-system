@@ -53,7 +53,7 @@ public:
         return asc ? (va < vb) : (va > vb);
     }
 
-    // Bubble Sort (Lab 06)
+    // Bubble Sort
     void bubbleSort(AuctionItem arr[], int n, int field, bool asc) {
         for (int i = 0; i < n - 1; i++) {
             for (int j = 0; j < n - 1 - i; j++) {
@@ -64,7 +64,7 @@ public:
         }
     }
 
-    // Insertion Sort (Lab 06)
+    // Insertion Sort
     void insertionSort(AuctionItem arr[], int n, int field, bool asc) {
         for (int i = 1; i < n; i++) {
             AuctionItem key = arr[i];
@@ -77,7 +77,7 @@ public:
         }
     }
 
-    // Merge Sort (Lab 07)
+    // Merge Sort: merge two sorted halves back into arr.
     void merge(AuctionItem arr[], int left, int mid, int right, int field, bool asc) {
         AuctionItem temp[MAX];
         int i = left, j = mid + 1, k = left;

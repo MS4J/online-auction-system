@@ -3,7 +3,7 @@
 
 #include "Models.cpp"
 
-// Doubly Linked List Node (Lab 03).
+// Doubly Linked List Node 
 struct BidHistoryNode {
     Bid data;
     BidHistoryNode* prev;
@@ -11,7 +11,7 @@ struct BidHistoryNode {
     BidHistoryNode(Bid b) { data = b; prev = NULL; next = NULL; }
 };
 
-// Linked-List Stack Node for Audit Trail (Lab 04).
+// Linked-List Stack Node for Audit Trail 
 struct AuditNode {
     AuditEntry data;
     AuditNode* next;
@@ -22,9 +22,9 @@ class BidHistory {
 public:
     BidHistoryNode* head;
     BidHistoryNode* tail;
-    Bid undoStack[MAX]; // Array Stack (Lab 04)
+    Bid undoStack[MAX];
     int undoTop;
-    AuditNode* auditTop; // Linked-List Stack (Lab 04)
+    AuditNode* auditTop;
     int nextAuditId;
 
     BidHistory() {
@@ -53,6 +53,7 @@ public:
         auditTop = new AuditNode(e, auditTop);
     }
 
+    // Pop into temp stack to remove user's latest bid, then restore.
     bool retractLastBid(int userId, int itemId, Bid& outBid) {
         Bid temp[MAX];
         int tTop = -1;
@@ -83,36 +84,36 @@ public:
         BidHistoryNode* cur = reverse ? tail : head;
         while (cur != NULL) {
             if (cur->data.itemId == itemId) {
-                cout << "  Bid #" << cur->data.id << " | @" << cur->data.bidderName
+                cout << "Bid #" << cur->data.id << " | @" << cur->data.bidderName
                      << " | PKR " << formatMoney(cur->data.amount)
-                     << " | " << (cur->data.retracted ? "RETRACTED" : "ACTIVE") << "\n";
+                     << " | " << (cur->data.retracted ? "RETRACTED" : "ACTIVE") << endl;
                 shown++;
             }
             cur = reverse ? cur->prev : cur->next;
         }
-        if (shown == 0) cout << "  (No bids found.)\n";
+        if (shown == 0) cout << "(No bids found.)" << endl;
     }
 
     void printUserHistory(int userId) {
         int shown = 0;
         for (BidHistoryNode* cur = tail; cur != NULL; cur = cur->prev) {
             if (cur->data.bidderId == userId) {
-                cout << "  Bid #" << cur->data.id << " | Item #" << cur->data.itemId
+                cout << "Bid #" << cur->data.id << " | Item #" << cur->data.itemId
                      << " | PKR " << formatMoney(cur->data.amount)
-                     << " | " << (cur->data.retracted ? "RETRACTED" : "ACTIVE") << "\n";
+                     << " | " << (cur->data.retracted ? "RETRACTED" : "ACTIVE") << endl;
                 shown++;
             }
         }
-        if (shown == 0) cout << "  (No bids found.)\n";
+        if (shown == 0) cout << "(No bids found.)" << endl;
     }
 
     void printAuditLogs() {
-        if (auditTop == NULL) { cout << "  (Audit trail empty.)\n"; return; }
+        if (auditTop == NULL) { cout << "(Audit trail empty.)" << endl; return; }
         int shown = 0;
         for (AuditNode* cur = auditTop; cur != NULL && shown < 20; cur = cur->next, shown++) {
-            cout << "  [#" << cur->data.id << "] " << cur->data.action
+            cout << "[#" << cur->data.id << "] " << cur->data.action
                  << " | @" << cur->data.username << " | Item #" << cur->data.itemId
-                 << " | PKR " << formatMoney(cur->data.amount) << "\n";
+                 << " | PKR " << formatMoney(cur->data.amount) << endl;
         }
     }
 };

@@ -3,14 +3,14 @@
 
 #include "Models.cpp"
 
-// Linked-List Queue Node for FIFO Alerts (Lab 05).
+// Linked-List Queue node for FIFO alerts.
 struct AlertNode {
     Notification data;
     AlertNode* next;
     AlertNode(Notification n) { data = n; next = NULL; }
 };
 
-// Singly Linked List Node for Watchlist (Lab 02).
+// Singly Linked List node for watchlist.
 struct WatchNode {
     int userId, itemId;
     WatchNode* next;
@@ -19,11 +19,11 @@ struct WatchNode {
 
 class NotificationQueue {
 public:
-    // Circular Array Queue for expired auctions (Lab 05).
+    // Circular Array Queue for expired auctions.
     int closeQ[MAX];
     int cFront, cRear, cCount;
 
-    // Linked-List Queue for pending notifications (Lab 05).
+    // Linked-List Queue for pending notifications.
     AlertNode* qFront;
     AlertNode* qRear;
 
@@ -84,13 +84,13 @@ public:
         int shown = 0;
         for (int i = inboxCount - 1; i >= 0; i--) {
             if (inbox[i].userId == userId) {
-                cout << "  #" << inbox[i].id << (inbox[i].isRead ? " [READ] " : " [NEW] ")
-                     << inbox[i].message << "\n";
+                cout << "#" << inbox[i].id << (inbox[i].isRead ? " [READ] " : " [NEW] ")
+                     << inbox[i].message << endl;
                 inbox[i].isRead = true;
                 shown++;
             }
         }
-        if (shown == 0) cout << "  (No notifications.)\n";
+        if (shown == 0) cout << "(No notifications.)" << endl;
     }
 
     bool addWatch(int userId, int itemId) {

@@ -13,7 +13,7 @@ struct CategoryNode {
     }
 };
 
-// General N-ary Tree with recursive DFS and queue-based BFS.
+// Binary Tree for categories with recursive DFS and queue-based BFS.
 class CategoryTree {
 public:
     CategoryNode* root;
@@ -80,8 +80,8 @@ public:
     void printDFS(CategoryNode* node, int depth) {
         if (node == NULL) return;
         if (node->data.id != 0) {
-            for (int i = 0; i < depth; i++) cout << "    ";
-            cout << "|-- [" << node->data.id << "] " << node->data.name << "\n";
+            for (int i = 0; i < depth; i++) cout << "  ";
+            cout << "[" << node->data.id << "] " << node->data.name << endl;
         }
         int nextDepth = (node->data.id == 0) ? 0 : depth + 1;
         for (CategoryNode* c = node->firstChild; c != NULL; c = c->nextSibling) {
@@ -102,8 +102,8 @@ public:
             int l = lvl[front];
             front++;
             if (l != curLevel) {
-                if (curLevel > 0) cout << "\n";
-                cout << "  Level " << l << ": ";
+                if (curLevel > 0) cout << endl;
+                cout << "Level " << l << ": ";
                 curLevel = l;
             } else {
                 cout << ", ";
@@ -113,7 +113,7 @@ public:
                 q[rear] = c; lvl[rear] = l + 1; rear++;
             }
         }
-        cout << "\n";
+        cout << endl;
     }
 
     void collectSubtreeIds(CategoryNode* node, int ids[], int& n) {

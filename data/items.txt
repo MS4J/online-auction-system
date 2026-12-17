@@ -2,4 +2,4 @@
 2|iPhone 15 Pro|3|Smartphones|2|ali_seller|290000.00|0.00|-1|None|0|1797630217|0
 3|Honda Civic 2022|5|Cars|2|ali_seller|7800000.00|0.00|-1|None|0|1797803017|0
 4|Study Chair|8|Furniture|2|ali_seller|28000.00|0.00|-1|None|0|1797673417|0
-5|corolla 2000|5|Cars|2|ali_seller|100.00|100000000.00|3|hamza_bidder|1|1797562606|0
+5|corolla 2000|5|Cars|2|ali_seller|100.00|200000000.00|3|hamza_bidder|2|1797562606|0
