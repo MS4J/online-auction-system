@@ -1,18 +1,12 @@
-#include "BidHistory.h"
-#include "BiddingEngine.h"
-#include "CategoryTree.h"
-#include "FileStorage.h"
-#include "ItemCatalog.h"
-#include "Models.h"
-#include "NotificationQueue.h"
-#include "TrustGraph.h"
-#include "UserManager.h"
-#include <iomanip>
-#include <iostream>
-#include <sstream>
-#include <string>
-
-using namespace std;
+#include "Models.cpp"
+#include "BidHistory.cpp"
+#include "BiddingEngine.cpp"
+#include "CategoryTree.cpp"
+#include "FileStorage.cpp"
+#include "ItemCatalog.cpp"
+#include "NotificationQueue.cpp"
+#include "TrustGraph.cpp"
+#include "UserManager.cpp"
 
 static string formatRemainingTime(long long seconds) {
     if (seconds <= 0) return "Expired";
@@ -70,13 +64,7 @@ private:
     string statusMsg_;
 
     void appendTransaction(const Transaction& tx) {
-        if (txCount_ >= txCapacity_) {
-            txCapacity_ *= 2;
-            Transaction* buf = new Transaction[txCapacity_];
-            for (int i = 0; i < txCount_; i++) buf[i] = transactions_[i];
-            delete[] transactions_;
-            transactions_ = buf;
-        }
+        if (txCount_ >= txCapacity_) growArray(transactions_, txCount_, txCapacity_);
         transactions_[txCount_++] = tx;
         if (tx.transactionId >= nextTransactionId_) nextTransactionId_ = tx.transactionId + 1;
     }
@@ -154,9 +142,7 @@ public:
         transactions_ = new Transaction[txCapacity_];
     }
 
-    ~AuctionApp() {
-        delete[] transactions_;
-    }
+    ~AuctionApp() { delete[] transactions_; }
 
     void initialize() {
         storage_.initializeOrSeedCoreData(userManager_, categoryTree_, itemCatalog_);
@@ -931,6 +917,23 @@ private:
         delete[] logs;
     }
 
+    void applyDisputeUpdate(Transaction* tx, bool openDispute, const string& note) {
+        tx->isDisputed = openDispute;
+        tx->disputeNote = openDispute ? note : ("Resolved: " + note);
+        if (openDispute) trustGraph_.markTransactionDisputed(tx->buyerId, tx->sellerId);
+        else trustGraph_.resolveTransactionDispute(tx->buyerId, tx->sellerId);
+
+        double score = trustGraph_.computeSellerTrustScoreDFS(tx->sellerId);
+        userManager_.updateTrustScore(tx->sellerId, score);
+        bidHistory_.recordAdminAuditEvent(
+            currentUser_->userId, currentUser_->username, tx->itemId, -1,
+            openDispute ? "DISPUTE_OPENED" : "DISPUTE_RESOLVED",
+            tx->finalPrice, "Tx #" + to_string(tx->transactionId) + ": " + note);
+        saveAll();
+        cout << (openDispute ? "Dispute opened" : "Dispute resolved")
+             << ". Seller trust score updated to " << formatMoney(score) << ".\n";
+    }
+
     void handleAdminResolveDisputes() {
         cout << "\n--- Transactions & Dispute Resolution ---\n";
         if (txCount_ == 0) { cout << "  (No completed transactions yet.)\n"; return; }
@@ -950,27 +953,9 @@ private:
         if (!tx) { cout << "Transaction not found.\n"; return; }
 
         if (action == 1 && !tx->isDisputed) {
-            string note = readLineInput("Dispute reason: ");
-            tx->isDisputed = true;
-            tx->disputeNote = note;
-            trustGraph_.markTransactionDisputed(tx->buyerId, tx->sellerId);
-            double score = trustGraph_.computeSellerTrustScoreDFS(tx->sellerId);
-            userManager_.updateTrustScore(tx->sellerId, score);
-            bidHistory_.recordAdminAuditEvent(currentUser_->userId, currentUser_->username, tx->itemId, -1,
-                                              "DISPUTE_OPENED", tx->finalPrice, "Tx #" + to_string(tx->transactionId) + ": " + note);
-            saveAll();
-            cout << "Dispute opened. Seller trust score updated to " << formatMoney(score) << ".\n";
+            applyDisputeUpdate(tx, true, readLineInput("Dispute reason: "));
         } else if (action == 2 && tx->isDisputed) {
-            string res = readLineInput("Resolution note: ");
-            tx->isDisputed = false;
-            tx->disputeNote = "Resolved: " + res;
-            trustGraph_.resolveTransactionDispute(tx->buyerId, tx->sellerId);
-            double score = trustGraph_.computeSellerTrustScoreDFS(tx->sellerId);
-            userManager_.updateTrustScore(tx->sellerId, score);
-            bidHistory_.recordAdminAuditEvent(currentUser_->userId, currentUser_->username, tx->itemId, -1,
-                                              "DISPUTE_RESOLVED", tx->finalPrice, "Tx #" + to_string(tx->transactionId) + ": " + res);
-            saveAll();
-            cout << "Dispute resolved. Seller trust score updated to " << formatMoney(score) << ".\n";
+            applyDisputeUpdate(tx, false, readLineInput("Resolution note: "));
         } else {
             cout << "Transaction state already matches that action.\n";
         }

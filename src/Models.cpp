@@ -1,12 +1,17 @@
-#ifndef MODELS_H
-#define MODELS_H
+#ifndef MODELS_CPP
+#define MODELS_CPP
 
 #include <cctype>
 #include <cstdlib>
 #include <ctime>
+#include <filesystem>
+#include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <sstream>
 #include <string>
+
+using namespace std;
 
 enum class UserRole { BIDDER = 0, SELLER = 1, ADMIN = 2 };
 enum class UserStatus { ACTIVE = 0, SUSPENDED = 1 };
@@ -22,98 +27,116 @@ enum class NotificationType {
 
 inline void clearScreen() {
 #ifdef _WIN32
-    std::system("cls");
+    system("cls");
 #else
-    std::system("clear");
+    system("clear");
 #endif
 }
 
 inline long long getCurrentTimestamp() {
-    return static_cast<long long>(std::time(nullptr));
+    return static_cast<long long>(time(nullptr));
 }
 
-inline std::string formatTimestamp(long long ts) {
+inline string formatTimestamp(long long ts) {
     if (ts <= 0) return "N/A";
-    std::time_t raw = static_cast<std::time_t>(ts);
-    const std::tm* localTm = std::localtime(&raw);
+    time_t raw = static_cast<time_t>(ts);
+    const tm* localTm = localtime(&raw);
     if (!localTm) return "N/A";
     char buf[32];
-    if (std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", localTm) == 0) return "N/A";
-    return std::string(buf);
+    if (strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", localTm) == 0) return "N/A";
+    return string(buf);
 }
 
-inline std::string trimText(const std::string& text) {
-    std::size_t start = 0;
-    while (start < text.length() && std::isspace((unsigned char)text[start])) start++;
-    std::size_t end = text.length();
-    while (end > start && std::isspace((unsigned char)text[end - 1])) end--;
+inline string trimText(const string& text) {
+    size_t start = 0;
+    while (start < text.length() && isspace((unsigned char)text[start])) start++;
+    size_t end = text.length();
+    while (end > start && isspace((unsigned char)text[end - 1])) end--;
     return text.substr(start, end - start);
 }
 
-inline std::string toLowerText(const std::string& text) {
-    std::string out = trimText(text);
-    for (std::size_t i = 0; i < out.length(); i++) {
-        out[i] = (char)std::tolower((unsigned char)out[i]);
+inline string toLowerText(const string& text) {
+    string out = trimText(text);
+    for (size_t i = 0; i < out.length(); i++) {
+        out[i] = (char)tolower((unsigned char)out[i]);
     }
     return out;
 }
 
-inline std::string formatMoney(double value) {
-    std::ostringstream oss;
-    oss << std::fixed << std::setprecision(2) << value;
+inline string formatMoney(double value) {
+    ostringstream oss;
+    oss << fixed << setprecision(2) << value;
     return oss.str();
 }
 
 // Replace '|' and newlines so pipe-delimited text files stay valid.
-inline std::string sanitizeField(const std::string& input) {
-    std::string cleaned = input;
-    for (std::size_t i = 0; i < cleaned.length(); i++) {
+inline string sanitizeField(const string& input) {
+    string cleaned = input;
+    for (size_t i = 0; i < cleaned.length(); i++) {
         if (cleaned[i] == '|') cleaned[i] = '/';
         else if (cleaned[i] == '\n' || cleaned[i] == '\r') cleaned[i] = ' ';
     }
     return cleaned;
 }
 
-inline bool failMsg(std::string* outError, const std::string& msg) {
+inline bool failMsg(string* outError, const string& msg) {
     if (outError) *outError = msg;
     return false;
 }
 
-inline std::string roleToString(UserRole r) {
+// Shared helper to double dynamic array capacity without STL containers.
+template <typename T>
+inline void growArray(T*& arr, int count, int& capacity) {
+    int newCap = (capacity > 0) ? (capacity * 2) : 16;
+    T* buf = new T[newCap];
+    for (int i = 0; i < count; i++) buf[i] = arr[i];
+    delete[] arr;
+    arr = buf;
+    capacity = newCap;
+}
+
+inline bool arrayContains(const int* arr, int count, int target) {
+    for (int i = 0; i < count; i++) {
+        if (arr[i] == target) return true;
+    }
+    return false;
+}
+
+inline string roleToString(UserRole r) {
     if (r == UserRole::SELLER) return "SELLER";
     if (r == UserRole::ADMIN) return "ADMIN";
     return "BIDDER";
 }
 
-inline UserRole stringToRole(const std::string& s) {
+inline UserRole stringToRole(const string& s) {
     if (s == "SELLER" || s == "1") return UserRole::SELLER;
     if (s == "ADMIN" || s == "2") return UserRole::ADMIN;
     return UserRole::BIDDER;
 }
 
-inline std::string userStatusToString(UserStatus s) {
+inline string userStatusToString(UserStatus s) {
     return (s == UserStatus::SUSPENDED) ? "SUSPENDED" : "ACTIVE";
 }
 
-inline UserStatus stringToUserStatus(const std::string& s) {
+inline UserStatus stringToUserStatus(const string& s) {
     return (s == "SUSPENDED" || s == "1") ? UserStatus::SUSPENDED : UserStatus::ACTIVE;
 }
 
-inline std::string auctionStatusToString(AuctionStatus s) {
+inline string auctionStatusToString(AuctionStatus s) {
     if (s == AuctionStatus::CLOSED) return "CLOSED";
     if (s == AuctionStatus::CANCELLED) return "CANCELLED";
     if (s == AuctionStatus::FLAGGED) return "FLAGGED";
     return "ACTIVE";
 }
 
-inline AuctionStatus stringToAuctionStatus(const std::string& s) {
+inline AuctionStatus stringToAuctionStatus(const string& s) {
     if (s == "CLOSED" || s == "1") return AuctionStatus::CLOSED;
     if (s == "CANCELLED" || s == "2") return AuctionStatus::CANCELLED;
     if (s == "FLAGGED" || s == "3") return AuctionStatus::FLAGGED;
     return AuctionStatus::ACTIVE;
 }
 
-inline std::string notificationTypeToString(NotificationType t) {
+inline string notificationTypeToString(NotificationType t) {
     if (t == NotificationType::OUTBID) return "OUTBID";
     if (t == NotificationType::AUCTION_WON) return "AUCTION_WON";
     if (t == NotificationType::AUCTION_SOLD) return "AUCTION_SOLD";
@@ -122,7 +145,7 @@ inline std::string notificationTypeToString(NotificationType t) {
     return "INFO";
 }
 
-inline NotificationType stringToNotificationType(const std::string& s) {
+inline NotificationType stringToNotificationType(const string& s) {
     if (s == "OUTBID" || s == "1") return NotificationType::OUTBID;
     if (s == "AUCTION_WON" || s == "2") return NotificationType::AUCTION_WON;
     if (s == "AUCTION_SOLD" || s == "3") return NotificationType::AUCTION_SOLD;
@@ -133,12 +156,12 @@ inline NotificationType stringToNotificationType(const std::string& s) {
 
 struct User {
     int userId = -1;
-    std::string username;
-    std::string password;
-    std::string fullName;
-    std::string email;
-    std::string securityQuestion;
-    std::string securityAnswer;
+    string username;
+    string password;
+    string fullName;
+    string email;
+    string securityQuestion;
+    string securityAnswer;
     UserRole role = UserRole::BIDDER;
     UserStatus status = UserStatus::ACTIVE;
     bool isVerified = false;
@@ -148,22 +171,22 @@ struct User {
 struct CategoryInfo {
     int categoryId = -1;
     int parentCategoryId = -1;
-    std::string name;
-    std::string description;
+    string name;
+    string description;
 };
 
 struct AuctionItem {
     int itemId = -1;
-    std::string title;
-    std::string description;
+    string title;
+    string description;
     int categoryId = -1;
-    std::string categoryName;
+    string categoryName;
     int sellerId = -1;
-    std::string sellerUsername;
+    string sellerUsername;
     double basePrice = 0.0;
     double currentHighestBid = 0.0;
     int leadingBidderId = -1;
-    std::string leadingBidderUsername = "None";
+    string leadingBidderUsername = "None";
     int bidCount = 0;
     long long createdAt = 0;
     long long closingTime = 0;
@@ -187,7 +210,7 @@ struct Bid {
     int bidId = -1;
     int itemId = -1;
     int bidderId = -1;
-    std::string bidderUsername;
+    string bidderUsername;
     double amount = 0.0;
     long long timestamp = 0;
     bool isRetracted = false;
@@ -196,15 +219,15 @@ struct Bid {
 struct Transaction {
     int transactionId = -1;
     int itemId = -1;
-    std::string itemTitle;
+    string itemTitle;
     int sellerId = -1;
-    std::string sellerUsername;
+    string sellerUsername;
     int buyerId = -1;
-    std::string buyerUsername;
+    string buyerUsername;
     double finalPrice = 0.0;
     long long timestamp = 0;
     bool isDisputed = false;
-    std::string disputeNote;
+    string disputeNote;
 };
 
 struct Notification {
@@ -212,7 +235,7 @@ struct Notification {
     int recipientUserId = -1;
     int relatedItemId = -1;
     NotificationType type = NotificationType::INFO;
-    std::string message;
+    string message;
     long long timestamp = 0;
     bool isRead = false;
 };
@@ -222,11 +245,11 @@ struct AuditLogEntry {
     int bidId = -1;
     int itemId = -1;
     int userId = -1;
-    std::string username;
-    std::string action;
+    string username;
+    string action;
     double amount = 0.0;
     long long timestamp = 0;
-    std::string details;
+    string details;
 };
 
 #endif
