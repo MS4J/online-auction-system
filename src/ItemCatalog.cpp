@@ -15,63 +15,17 @@ enum class ItemSortField {
 
 enum class SortAlgorithm { MERGE_SORT = 0, INSERTION_SORT = 1, BUBBLE_SORT = 2 };
 
-struct ItemIndexNode {
-    int itemId;
-    int arrayIndex;
-    ItemIndexNode* next;
-
-    ItemIndexNode(int id, int idx) : itemId(id), arrayIndex(idx), next(nullptr) {}
-};
-
-// Dynamic array of items + Hash Map index for O(1) lookup by item ID.
+// Dynamic array of auction items with sorting, filtering, and binary search.
 class ItemCatalog {
 private:
-    static const int BUCKET_COUNT = 101;
     AuctionItem* items_;
     int count_;
     int capacity_;
-    ItemIndexNode* idBuckets_[BUCKET_COUNT];
     int nextItemId_;
 
     static bool containsNoCase(const string& haystack, const string& needle) {
         if (needle.empty()) return true;
         return toLowerText(haystack).find(toLowerText(needle)) != string::npos;
-    }
-
-    // Modulo hash for O(1) average item lookup by ID.
-    int hashItemId(int itemId) const {
-        int mod = itemId % BUCKET_COUNT;
-        return (mod < 0) ? (mod + BUCKET_COUNT) : mod;
-    }
-
-    void putIndex(int itemId, int arrayIndex) {
-        int idx = hashItemId(itemId);
-        for (ItemIndexNode* cur = idBuckets_[idx]; cur; cur = cur->next) {
-            if (cur->itemId == itemId) {
-                cur->arrayIndex = arrayIndex;
-                return;
-            }
-        }
-        ItemIndexNode* node = new ItemIndexNode(itemId, arrayIndex);
-        node->next = idBuckets_[idx];
-        idBuckets_[idx] = node;
-    }
-
-    void clearIndexTable() {
-        for (int i = 0; i < BUCKET_COUNT; i++) {
-            ItemIndexNode* cur = idBuckets_[i];
-            while (cur) {
-                ItemIndexNode* next = cur->next;
-                delete cur;
-                cur = next;
-            }
-            idBuckets_[i] = nullptr;
-        }
-    }
-
-    void rebuildIndexTable() {
-        clearIndexTable();
-        for (int i = 0; i < count_; i++) putIndex(items_[i].itemId, i);
     }
 
     template <typename T>
@@ -126,16 +80,11 @@ private:
 public:
     ItemCatalog() : count_(0), capacity_(32), nextItemId_(1) {
         items_ = new AuctionItem[capacity_];
-        for (int i = 0; i < BUCKET_COUNT; i++) idBuckets_[i] = nullptr;
     }
 
-    ~ItemCatalog() {
-        clearIndexTable();
-        delete[] items_;
-    }
+    ~ItemCatalog() { delete[] items_; }
 
     void clear() {
-        clearIndexTable();
         count_ = 0;
         nextItemId_ = 1;
     }
@@ -153,11 +102,9 @@ public:
 
         long long now = getCurrentTimestamp();
         int id = nextItemId_++;
-        items_[count_] = AuctionItem{id, cleanTitle, trimText(description), categoryId, categoryName,
-                                     sellerId, sellerUsername, basePrice, 0.0, -1, "None", 0,
-                                     now, now + durationSeconds, AuctionStatus::ACTIVE, isFeatured};
-        putIndex(id, count_);
-        count_++;
+        items_[count_++] = AuctionItem{id, cleanTitle, trimText(description), categoryId, categoryName,
+                                       sellerId, sellerUsername, basePrice, 0.0, -1, "None", 0,
+                                       now, now + durationSeconds, AuctionStatus::ACTIVE, isFeatured};
         return id;
     }
 
@@ -165,9 +112,7 @@ public:
         if (item.itemId <= 0 || findById(item.itemId)) return false;
         if (count_ >= capacity_) growArray(items_, count_, capacity_);
 
-        items_[count_] = item;
-        putIndex(item.itemId, count_);
-        count_++;
+        items_[count_++] = item;
         if (item.itemId >= nextItemId_) nextItemId_ = item.itemId + 1;
         return true;
     }
@@ -235,14 +180,13 @@ public:
         int foundIdx = (int)(item - items_);
         for (int i = foundIdx; i < count_ - 1; i++) items_[i] = items_[i + 1];
         count_--;
-        rebuildIndexTable();
         return true;
     }
 
     AuctionItem* findById(int itemId) const {
         if (itemId <= 0) return nullptr;
-        for (ItemIndexNode* cur = idBuckets_[hashItemId(itemId)]; cur; cur = cur->next) {
-            if (cur->itemId == itemId) return &items_[cur->arrayIndex];
+        for (int i = 0; i < count_; i++) {
+            if (items_[i].itemId == itemId) return &items_[i];
         }
         return nullptr;
     }

@@ -3,84 +3,34 @@
 
 #include "Models.cpp"
 
-struct UserHashNode {
-    User data;
-    UserHashNode* next;
-
-    UserHashNode(const User& user) : data(user), next(nullptr) {}
-};
-
-// Hash Map (separate chaining): stores user accounts for O(1) average lookup.
+// Dynamic array-based user manager for accounts, login, and role management.
 class UserManager {
 private:
-    static const int BUCKET_COUNT = 101;
-    UserHashNode* buckets_[BUCKET_COUNT];
+    User* users_;
     int userCount_;
+    int capacity_;
     int nextUserId_;
 
-    // Polynomial rolling hash to map usernames into hash table buckets.
-    int hashUsername(const string& username) const {
-        string key = toLowerText(username);
-        unsigned long long hash = 0;
-        for (size_t i = 0; i < key.length(); i++) {
-            hash = (hash * 31 + (unsigned char)key[i]) % BUCKET_COUNT;
-        }
-        return (int)hash;
-    }
-
-    UserHashNode* findNodeByUsername(const string& username) const {
-        string target = toLowerText(username);
-        if (target.empty()) return nullptr;
-        for (UserHashNode* cur = buckets_[hashUsername(target)]; cur; cur = cur->next) {
-            if (toLowerText(cur->data.username) == target) return cur;
-        }
-        return nullptr;
-    }
-
-    UserHashNode* findNodeById(int userId) const {
-        if (userId <= 0) return nullptr;
-        for (int i = 0; i < BUCKET_COUNT; i++) {
-            for (UserHashNode* cur = buckets_[i]; cur; cur = cur->next) {
-                if (cur->data.userId == userId) return cur;
-            }
-        }
-        return nullptr;
-    }
-
-    void insertNode(const User& user) {
-        int idx = hashUsername(user.username);
-        UserHashNode* node = new UserHashNode(user);
-        node->next = buckets_[idx];
-        buckets_[idx] = node;
-        userCount_++;
+    void appendUser(const User& user) {
+        if (userCount_ >= capacity_) growArray(users_, userCount_, capacity_);
+        users_[userCount_++] = user;
     }
 
 public:
-    UserManager() : userCount_(0), nextUserId_(1) {
-        for (int i = 0; i < BUCKET_COUNT; i++) buckets_[i] = nullptr;
+    UserManager() : userCount_(0), capacity_(32), nextUserId_(1) {
+        users_ = new User[capacity_];
     }
 
-    ~UserManager() { clear(); }
+    ~UserManager() { delete[] users_; }
 
     void clear() {
-        for (int i = 0; i < BUCKET_COUNT; i++) {
-            UserHashNode* cur = buckets_[i];
-            while (cur) {
-                UserHashNode* next = cur->next;
-                delete cur;
-                cur = next;
-            }
-            buckets_[i] = nullptr;
-        }
         userCount_ = 0;
         nextUserId_ = 1;
     }
 
     void ensureDefaultAdmin() {
-        for (int i = 0; i < BUCKET_COUNT; i++) {
-            for (UserHashNode* cur = buckets_[i]; cur; cur = cur->next) {
-                if (cur->data.role == UserRole::ADMIN) return;
-            }
+        for (int i = 0; i < userCount_; i++) {
+            if (users_[i].role == UserRole::ADMIN) return;
         }
         registerUser("admin", "admin123", "System Administrator", "admin@giki.edu.pk",
                      "Institute short name?", "GIKI", UserRole::ADMIN);
@@ -105,7 +55,7 @@ public:
 
         User user{nextUserId_++, cleanUsername, password, cleanFullName, trimText(email),
                   cleanSecQ, cleanSecA, role, UserStatus::ACTIVE, role == UserRole::ADMIN, 100.0};
-        insertNode(user);
+        appendUser(user);
         if (outCreatedUser) *outCreatedUser = user;
         return true;
     }
@@ -114,7 +64,7 @@ public:
         if (user.userId <= 0 || trimText(user.username).empty()) return false;
         if (usernameExists(user.username) || findById(user.userId)) return false;
 
-        insertNode(user);
+        appendUser(user);
         if (user.userId >= nextUserId_) nextUserId_ = user.userId + 1;
         return true;
     }
@@ -148,17 +98,24 @@ public:
     }
 
     User* findByUsername(const string& username) const {
-        UserHashNode* node = findNodeByUsername(username);
-        return node ? &node->data : nullptr;
+        string target = toLowerText(username);
+        if (target.empty()) return nullptr;
+        for (int i = 0; i < userCount_; i++) {
+            if (toLowerText(users_[i].username) == target) return &users_[i];
+        }
+        return nullptr;
     }
 
     User* findById(int userId) const {
-        UserHashNode* node = findNodeById(userId);
-        return node ? &node->data : nullptr;
+        if (userId <= 0) return nullptr;
+        for (int i = 0; i < userCount_; i++) {
+            if (users_[i].userId == userId) return &users_[i];
+        }
+        return nullptr;
     }
 
     bool usernameExists(const string& username) const {
-        return findNodeByUsername(username) != nullptr;
+        return findByUsername(username) != nullptr;
     }
 
     bool verifyUser(int userId) {
@@ -184,29 +141,19 @@ public:
 
     bool deleteUser(int userId, string* outError = nullptr) {
         int adminCount = 0;
-        for (int i = 0; i < BUCKET_COUNT; i++) {
-            for (UserHashNode* cur = buckets_[i]; cur; cur = cur->next) {
-                if (cur->data.role == UserRole::ADMIN) adminCount++;
-            }
+        for (int i = 0; i < userCount_; i++) {
+            if (users_[i].role == UserRole::ADMIN) adminCount++;
         }
 
-        for (int i = 0; i < BUCKET_COUNT; i++) {
-            UserHashNode* prev = nullptr;
-            UserHashNode* cur = buckets_[i];
-            while (cur) {
-                if (cur->data.userId == userId) {
-                    if (cur->data.role == UserRole::ADMIN &&
-                        (adminCount <= 1 || toLowerText(cur->data.username) == "admin")) {
-                        return failMsg(outError, "Cannot delete the primary administrator account.");
-                    }
-                    if (!prev) buckets_[i] = cur->next;
-                    else prev->next = cur->next;
-                    delete cur;
-                    userCount_--;
-                    return true;
+        for (int i = 0; i < userCount_; i++) {
+            if (users_[i].userId == userId) {
+                if (users_[i].role == UserRole::ADMIN &&
+                    (adminCount <= 1 || toLowerText(users_[i].username) == "admin")) {
+                    return failMsg(outError, "Cannot delete the primary administrator account.");
                 }
-                prev = cur;
-                cur = cur->next;
+                for (int j = i; j < userCount_ - 1; j++) users_[j] = users_[j + 1];
+                userCount_--;
+                return true;
             }
         }
         return failMsg(outError, "User ID not found.");
@@ -229,14 +176,10 @@ public:
             return 0;
         }
         outUsers = new User[userCount_];
-        int n = 0;
-        for (int i = 0; i < BUCKET_COUNT; i++) {
-            for (UserHashNode* cur = buckets_[i]; cur; cur = cur->next) {
-                outUsers[n++] = cur->data;
-            }
-        }
+        for (int i = 0; i < userCount_; i++) outUsers[i] = users_[i];
+
         // Insertion sort by userId for clean saving and reports.
-        for (int i = 1; i < n; i++) {
+        for (int i = 1; i < userCount_; i++) {
             User key = outUsers[i];
             int j = i - 1;
             while (j >= 0 && outUsers[j].userId > key.userId) {
@@ -245,7 +188,7 @@ public:
             }
             outUsers[j + 1] = key;
         }
-        return n;
+        return userCount_;
     }
 };
 

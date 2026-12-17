@@ -5,7 +5,6 @@
 #include "FileStorage.cpp"
 #include "ItemCatalog.cpp"
 #include "NotificationQueue.cpp"
-#include "TrustGraph.cpp"
 #include "UserManager.cpp"
 
 static string formatRemainingTime(long long seconds) {
@@ -51,7 +50,6 @@ private:
     BiddingEngine biddingEngine_;
     BidHistory bidHistory_;
     NotificationQueue notificationQueue_;
-    TrustGraph trustGraph_;
     FileStorage storage_;
 
     Transaction* transactions_;
@@ -88,15 +86,95 @@ private:
         delete[] active;
     }
 
-    void recordCoBidsForNewBid(int bidderId, int newItemId) {
-        Bid* bids = nullptr;
-        int n = bidHistory_.getUserBidHistory(bidderId, bids);
-        for (int i = 0; i < n; i++) {
-            if (!bids[i].isRetracted && bids[i].itemId != newItemId) {
-                trustGraph_.recordCoBiddingRelation(newItemId, bids[i].itemId, 1);
+    double computeSellerTrustScore(int sellerId, int* outPartnerCount = nullptr) const {
+        int* partners = (txCount_ > 0) ? new int[txCount_] : nullptr;
+        int partnerCount = 0, okDeals = 0, dispDeals = 0;
+
+        for (int i = 0; i < txCount_; i++) {
+            if (transactions_[i].sellerId != sellerId) continue;
+            if (transactions_[i].isDisputed) dispDeals++;
+            else okDeals++;
+            if (transactions_[i].buyerId > 0 && !arrayContains(partners, partnerCount, transactions_[i].buyerId)) {
+                partners[partnerCount++] = transactions_[i].buyerId;
             }
         }
-        delete[] bids;
+        delete[] partners;
+        if (outPartnerCount) *outPartnerCount = partnerCount;
+
+        double score = 85.0 + (okDeals * 3.0) + (partnerCount * 1.5) - (dispDeals * 20.0);
+        if (score < 0.0) score = 0.0;
+        if (score > 100.0) score = 100.0;
+        return score;
+    }
+
+    int recommendItemsForBidder(int bidderId, const Bid* allBids, int bidCount,
+                                int maxResults, int*& outItemIds) const {
+        outItemIds = nullptr;
+        if (bidderId <= 0 || !allBids || bidCount <= 0 || maxResults <= 0) return 0;
+
+        int* myItems = new int[bidCount];
+        int myItemCount = 0;
+        for (int i = 0; i < bidCount; i++) {
+            if (!allBids[i].isRetracted && allBids[i].bidderId == bidderId &&
+                allBids[i].itemId > 0 && !arrayContains(myItems, myItemCount, allBids[i].itemId)) {
+                myItems[myItemCount++] = allBids[i].itemId;
+            }
+        }
+        if (myItemCount == 0) { delete[] myItems; return 0; }
+
+        int* coBidders = new int[bidCount];
+        int coBidderCount = 0;
+        for (int i = 0; i < bidCount; i++) {
+            if (!allBids[i].isRetracted && allBids[i].bidderId > 0 &&
+                allBids[i].bidderId != bidderId &&
+                arrayContains(myItems, myItemCount, allBids[i].itemId) &&
+                !arrayContains(coBidders, coBidderCount, allBids[i].bidderId)) {
+                coBidders[coBidderCount++] = allBids[i].bidderId;
+            }
+        }
+
+        int* candIds = new int[bidCount];
+        int* candScores = new int[bidCount];
+        int candCount = 0;
+        for (int i = 0; i < bidCount; i++) {
+            if (allBids[i].isRetracted || allBids[i].itemId <= 0) continue;
+            if (!arrayContains(coBidders, coBidderCount, allBids[i].bidderId)) continue;
+            if (arrayContains(myItems, myItemCount, allBids[i].itemId)) continue;
+
+            int found = -1;
+            for (int k = 0; k < candCount; k++) {
+                if (candIds[k] == allBids[i].itemId) { found = k; break; }
+            }
+            if (found >= 0) candScores[found]++;
+            else {
+                candIds[candCount] = allBids[i].itemId;
+                candScores[candCount] = 1;
+                candCount++;
+            }
+        }
+
+        for (int i = 1; i < candCount; i++) {
+            int id = candIds[i], sc = candScores[i], j = i - 1;
+            while (j >= 0 && candScores[j] < sc) {
+                candIds[j + 1] = candIds[j];
+                candScores[j + 1] = candScores[j];
+                j--;
+            }
+            candIds[j + 1] = id;
+            candScores[j + 1] = sc;
+        }
+
+        int count = (candCount < maxResults) ? candCount : maxResults;
+        if (count > 0) {
+            outItemIds = new int[count];
+            for (int i = 0; i < count; i++) outItemIds[i] = candIds[i];
+        }
+
+        delete[] candScores;
+        delete[] candIds;
+        delete[] coBidders;
+        delete[] myItems;
+        return count;
     }
 
     string readLineInput(const string& prompt) const {
@@ -155,16 +233,11 @@ public:
 
         storage_.loadNotificationState(notificationQueue_);
 
-        Bid* allBids = nullptr;
-        int totalBids = bidHistory_.exportAllBids(allBids);
-        trustGraph_.rebuildFromData(transactions_, txCount_, allBids, totalBids);
-        delete[] allBids;
-
         User* users = nullptr;
         int userCount = userManager_.exportAllUsers(users);
         for (int i = 0; i < userCount; i++) {
             if (users[i].role == UserRole::SELLER) {
-                userManager_.updateTrustScore(users[i].userId, trustGraph_.computeSellerTrustScoreDFS(users[i].userId));
+                userManager_.updateTrustScore(users[i].userId, computeSellerTrustScore(users[i].userId));
             }
         }
         delete[] users;
@@ -222,8 +295,7 @@ public:
             Transaction tx{nextTransactionId_++, item->itemId, item->title, item->sellerId, item->sellerUsername,
                            winBid.bidderId, winBid.bidderUsername, winBid.amount, getCurrentTimestamp(), false, ""};
             appendTransaction(tx);
-            trustGraph_.recordCompletedTransaction(tx.buyerId, tx.sellerId, tx.finalPrice, false);
-            userManager_.updateTrustScore(tx.sellerId, trustGraph_.computeSellerTrustScoreDFS(tx.sellerId));
+            userManager_.updateTrustScore(tx.sellerId, computeSellerTrustScore(tx.sellerId));
 
             notificationQueue_.enqueueNotification(
                 tx.buyerId, item->itemId, NotificationType::AUCTION_WON,
@@ -297,7 +369,7 @@ private:
     }
 
     void handleLogin() {
-        cout << "\n--- User Login (O(1) Hash Map Lookup) ---\n";
+        cout << "\n--- User Login ---\n";
         string username = readLineInput("Username: ");
         string password = readLineInput("Password: ");
         string err;
@@ -375,7 +447,7 @@ private:
         cout << "  4. View Bid History (Doubly Linked List Forward / Backward)\n";
         cout << "  5. Retract / Undo My Most Recent Bid (Array Undo Stack)\n";
         cout << "  6. Manage My Watchlist (Singly Linked List)\n";
-        cout << "  7. View Recommended Auctions (TrustGraph BFS)\n";
+        cout << "  7. View Recommended Auctions (Co-Bidding Match)\n";
         cout << "  8. View Notifications Inbox (FIFO Linked-List Queue)\n";
         cout << "  0. Logout\n";
 
@@ -398,6 +470,8 @@ private:
     void handleBrowseCategories() {
         cout << "\n--- Auction Category Hierarchy (Recursive Tree Traversal) ---\n";
         cout << categoryTree_.formatCategoryTree();
+        cout << "\nLevel-Order Overview (BFS Queue Traversal):\n";
+        cout << categoryTree_.formatCategoryTreeBFS();
         int catId = readIntInput("Enter Category ID to view active items (0 for all): ");
         AuctionItem* results = nullptr;
         int count = itemCatalog_.filterItems(&categoryTree_, catId, -1.0, -1.0, true, results);
@@ -490,7 +564,6 @@ private:
         }
 
         bidHistory_.recordBid(createdBid, true);
-        recordCoBidsForNewBid(currentUser_->userId, item->itemId);
         if (item->isFeatured) notificationQueue_.upsertFeaturedItem(item->itemId, item->title, item->currentHighestBid);
 
         if (prevLeaderId > 0) {
@@ -602,11 +675,11 @@ private:
     }
 
     void handleBidderRecommendations() {
-        cout << "\n--- Personalized Recommendations (TrustGraph BFS) ---\n";
+        cout << "\n--- Personalized Recommendations ---\n";
         Bid* allBids = nullptr;
         int totalBids = bidHistory_.exportAllBids(allBids);
         int* recIds = nullptr;
-        int recCount = trustGraph_.recommendItemsForBidderBFS(currentUser_->userId, allBids, totalBids, 5, recIds);
+        int recCount = recommendItemsForBidder(currentUser_->userId, allBids, totalBids, 5, recIds);
         delete[] allBids;
 
         if (recCount == 0) {
@@ -661,15 +734,15 @@ private:
     void showSellerDashboard() {
         notificationQueue_.dispatchPendingNotifications();
         int unread = notificationQueue_.getUnreadCountForUser(currentUser_->userId);
-        double trust = trustGraph_.computeSellerTrustScoreDFS(currentUser_->userId);
+        double trust = computeSellerTrustScore(currentUser_->userId);
 
         cout << "\n============================================================\n";
         cout << "  SELLER DASHBOARD — " << currentUser_->fullName << " (@" << currentUser_->username << ")\n";
-        cout << "  DFS Trust Score: " << formatMoney(trust) << "/100  |  Unread Alerts: " << unread << "\n";
+        cout << "  Trust Score: " << formatMoney(trust) << "/100  |  Unread Alerts: " << unread << "\n";
         cout << "============================================================\n";
         cout << "  1. Create New Auction Listing\n  2. Update or Cancel Existing Listing\n";
         cout << "  3. Monitor My Listings & Current Leading Bidders\n  4. Finalize / Close an Active Auction Now\n";
-        cout << "  5. View Completed Sales & Trust Network (DFS)\n  6. View Notifications Inbox\n  0. Logout\n";
+        cout << "  5. View Completed Sales & Trust Score\n  6. View Notifications Inbox\n  0. Logout\n";
 
         int choice = readIntInput("Select option: ");
         if (!cin.good()) { isRunning_ = false; return; }
@@ -766,14 +839,12 @@ private:
     }
 
     void handleSellerTransactionsAndTrust() {
-        cout << "\n--- Completed Sales & Seller Trust Network (DFS) ---\n";
-        double score = trustGraph_.computeSellerTrustScoreDFS(currentUser_->userId);
-        int* partners = nullptr;
-        int partnerCount = trustGraph_.getTrustedNetworkReachDFS(currentUser_->userId, partners);
-        delete[] partners;
+        cout << "\n--- Completed Sales & Seller Trust Score ---\n";
+        int partnerCount = 0;
+        double score = computeSellerTrustScore(currentUser_->userId, &partnerCount);
 
-        cout << "Computed DFS Trust Score : " << formatMoney(score) << " / 100.00\n";
-        cout << "Connected Network Reach  : " << partnerCount << " user(s)\n";
+        cout << "Computed Trust Score : " << formatMoney(score) << " / 100.00\n";
+        cout << "Trading Partners     : " << partnerCount << " buyer(s)\n";
         int found = 0;
         for (int i = 0; i < txCount_; i++) {
             if (transactions_[i].sellerId == currentUser_->userId) {
@@ -920,10 +991,8 @@ private:
     void applyDisputeUpdate(Transaction* tx, bool openDispute, const string& note) {
         tx->isDisputed = openDispute;
         tx->disputeNote = openDispute ? note : ("Resolved: " + note);
-        if (openDispute) trustGraph_.markTransactionDisputed(tx->buyerId, tx->sellerId);
-        else trustGraph_.resolveTransactionDispute(tx->buyerId, tx->sellerId);
 
-        double score = trustGraph_.computeSellerTrustScoreDFS(tx->sellerId);
+        double score = computeSellerTrustScore(tx->sellerId);
         userManager_.updateTrustScore(tx->sellerId, score);
         bidHistory_.recordAdminAuditEvent(
             currentUser_->userId, currentUser_->username, tx->itemId, -1,
@@ -1006,8 +1075,6 @@ private:
              << " (Audit Entries: " << bidHistory_.getAuditLogCount() << ")\n";
         cout << "TRANSACTIONS      : " << txCount_ << " | Total Volume: PKR " << formatMoney(totalVolume)
              << " | Disputed: " << disputedTx << "\n";
-        cout << "TRUST GRAPH       : " << trustGraph_.getUserVertexCount()
-             << " User Vertices, " << trustGraph_.getItemVertexCount() << " Item Vertices\n";
         cout << "------------------------------------------------------------\n";
         cout << "TOP ITEMS BY CURRENT HIGHEST BID (Merge Sort O(n log n)):\n";
 

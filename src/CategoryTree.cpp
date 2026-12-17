@@ -240,6 +240,49 @@ public:
         return out;
     }
 
+    // BFS / Level-Order Traversal (using a queue): lists categories level by level.
+    string formatCategoryTreeBFS() const {
+        if (categoryCount_ == 0) return "(No categories defined)\n";
+        int cap = categoryCount_ + 1;
+        const CategoryNode** queue = new const CategoryNode*[cap];
+        int* levels = new int[cap];
+        int front = 0, rear = 0;
+
+        for (const CategoryNode* c = root_->firstChild; c; c = c->nextSibling) {
+            queue[rear] = c;
+            levels[rear] = 1;
+            rear++;
+        }
+
+        string out;
+        int currentLevel = 0;
+        while (front < rear) {
+            const CategoryNode* cur = queue[front];
+            int lvl = levels[front];
+            front++;
+
+            if (lvl != currentLevel) {
+                if (currentLevel > 0) out += "\n";
+                out += "  Level " + to_string(lvl) + ": ";
+                currentLevel = lvl;
+            } else {
+                out += ", ";
+            }
+            out += "[" + to_string(cur->data.categoryId) + "] " + cur->data.name;
+
+            for (const CategoryNode* child = cur->firstChild; child; child = child->nextSibling) {
+                queue[rear] = child;
+                levels[rear] = lvl + 1;
+                rear++;
+            }
+        }
+        out += "\n";
+
+        delete[] levels;
+        delete[] queue;
+        return out;
+    }
+
     int getSubtreeCategoryIds(int categoryId, int*& outCategoryIds) const {
         const CategoryNode* target = findByIdRec(root_, categoryId);
         int total = countNodesRec(target);

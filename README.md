@@ -44,13 +44,12 @@ A console-based **Online Auction Management System** built from scratch in **C++
 ```text
 ├── src/                      # Self-contained C++17 modules (header files merged into .cpp)
 │   ├── Models.cpp            # Shared structs, enums, dynamic array helper & sanitization utilities
-│   ├── UserManager.cpp       # Custom separate-chaining Hash Map for user accounts & auth
-│   ├── CategoryTree.cpp      # General N-ary Tree (First-Child / Next-Sibling) + Recursion
-│   ├── ItemCatalog.cpp       # Dynamic Array + ID Hash Map + Merge/Insertion/Bubble Sort + Binary Search
-│   ├── BiddingEngine.cpp     # Per-item Array-based Binary Max-Heap (Priority Queue) + Hash Map
+│   ├── UserManager.cpp       # Dynamic array store for user accounts, auth & Insertion Sort export
+│   ├── CategoryTree.cpp      # General N-ary Tree (First-Child / Next-Sibling) + Recursion + BFS
+│   ├── ItemCatalog.cpp       # Dynamic Array + Merge/Insertion/Bubble Sort + Binary Search
+│   ├── BiddingEngine.cpp     # Per-item Array-based Binary Max-Heap (Priority Queue)
 │   ├── BidHistory.cpp        # Doubly Linked List + Array Stack (Undo) + Linked-List Stack (Audit Trail)
 │   ├── NotificationQueue.cpp # Circular Array Queue + Linked-List Queue + Singly LL + Circular LL
-│   ├── TrustGraph.cpp        # Adjacency-List Graphs + Recursive DFS (Trust) + BFS (Recommendations)
 │   ├── FileStorage.cpp       # Pipe-delimited ('|') File I/O & demo data seeding
 │   └── main.cpp              # Entry point & AuctionApp controller (includes module .cpp files)
 ├── data/                     # Persistent text files (users, categories, items, bids, transactions, notifications, audit_logs)
@@ -61,15 +60,14 @@ A console-based **Online Auction Management System** built from scratch in **C++
 
 ## Required DSA Concepts Checklist
 
-- [x] **Arrays** (dynamic resizing arrays for catalogs, heaps, stacks, circular queues, transactions, sorting & searching)
+- [x] **Arrays** (dynamic resizing arrays for users, catalogs, heaps, stacks, circular queues, transactions, sorting & searching)
 - [x] **Linked Lists** (Singly, Doubly, and Circular linked lists)
-- [x] **Stacks & Queues** (both Array-based and Linked-List-based implementations)
-- [x] **Recursion** (N-ary tree operations, Merge Sort, Binary Search, Graph DFS)
+- [x] **Stacks & Queues** (Array-based & Linked-List Stacks; Circular Array & Linked-List Queues + Tree BFS)
+- [x] **Recursion** (N-ary tree operations, Merge Sort, Binary Search)
 - [x] **Sorting Algorithms** (Merge Sort, Insertion Sort, Bubble Sort)
-- [x] **Trees & Graphs** (General N-ary Category Tree + Adjacency-List Trust & Co-Bidding Graphs with BFS/DFS)
-- [x] **Hash Maps** (Separate Chaining with Polynomial Rolling Hash & Modulo Hash)
+- [x] **Trees** (General N-ary Category Tree with recursive DFS & queue-based BFS level-order traversal)
 - [x] **File Handling** (Persistent pipe-delimited `data/*.txt` storage with delimiter sanitization)
-- [x] **Classes with Nodes** (11 dedicated custom Node structs across modules)
+- [x] **Classes with Nodes** (6 dedicated custom Node structs across modules)
 - [x] **Time Complexity Analysis** (Big-O documented per concept below)
 
 ---
@@ -78,16 +76,14 @@ A console-based **Online Auction Management System** built from scratch in **C++
 
 | # | DSA Concept | Where Used (Files, Classes & Node Structs) | Core Time Complexity | Space |
 |---|---|---|---|---|
-| 1 | **Hash Maps** (Separate Chaining) | `UserManager` (`UserHashNode`, `hashUsername`), `ItemCatalog` (`ItemIndexNode`, `findById`), `BiddingEngine` (`ItemHeapBucketNode`) | `O(1)` avg lookup/insert; `O(n)` worst chain | `O(N + B)` |
-| 2 | **Dynamic Resizing Arrays** | `ItemCatalog::items_`, `MaxBidHeap`, `BidUndoArrayStack`, `ClosingArrayQueue`, `NotificationQueue::dispatchedInbox_`, `AuctionApp::transactions_`, `FileStorage` | `O(1)` index, `O(1)` amortized append, `O(n)` resize/delete | `O(N)` |
-| 3 | **General N-ary Tree (LCRS) & Recursion** | `CategoryTree` (`CategoryNode`: `parent`, `firstChild`, `nextSibling`, 8 recursive helpers), plus recursive Merge Sort, Binary Search & DFS | `O(N)` search/display, `O(K)` subtree collect, `O(H)` path | `O(N)` + `O(H)` stack |
-| 4 | **Binary Max-Heap (Priority Queue)** | `MaxBidHeap` in `BiddingEngine` (`src/BiddingEngine.cpp`: `push`, `peekMax`, `extractMax`, `removeBidById`) | `O(1)` peek max, `O(log m)` push/extract, `O(m)` remove-by-ID | `O(m)` per item |
-| 5 | **Linked Lists (Singly, Doubly & Circular)** | **Singly:** `WatchlistSinglyList` (`WatchlistNode`), hash/graph chains · **Doubly:** `BidHistory` (`BidHistoryNode`: forward & reverse) · **Circular:** `FeaturedCircularList` (`FeaturedTickerNode`) | `O(1)` head/tail insert & ticker step; `O(n)` search/filter | `O(N)` |
-| 6 | **Stacks (Array & Linked List)** | `BidUndoArrayStack` (bid retraction/undo) & `AuditLinkedListStack` (`AuditStackNode`, Admin LIFO audit trail) in `BidHistory` | `O(1)` push/pop/peek; `O(K)` multi-user undo search | `O(N)` |
-| 7 | **Queues (Circular Array & Linked List)** | `ClosingArrayQueue` (expired auction closing) & `AlertLinkedListQueue` (`AlertQueueNode`, FIFO alerts) in `NotificationQueue`, plus BFS queue in `TrustGraph` | `O(1)` dequeue & linked enqueue; `O(Q)` dedup check | `O(Q)` |
-| 8 | **Sorting (Merge, Insertion, Bubble) & Binary Search** | `ItemCatalog` (`mergeSort`, `insertionSort`, `bubbleSort`, `sortItems`, recursive `binarySearchById`) | Merge `O(n log n)`, Insertion `O(n^2)`/`O(n)`, Bubble `O(n^2)`, BinSearch `O(log n)` | Merge `O(n)`, others `O(1)` |
-| 9 | **Adjacency-List Graphs + DFS & BFS** | `TrustGraph` (`TrustEdgeNode` buyer–seller trust via recursive DFS + `CoBidEdgeNode` item co-bidding via BFS) | `O(V + E)` DFS & BFS | `O(V + E)` |
-| 10 | **File Handling (`\|`-Delimited) & Node Classes** | `FileStorage` (`data/users.txt`, `categories.txt`, `items.txt`, `bids.txt`, `transactions.txt`, `notifications.txt`, `audit_logs.txt`) + 11 custom Node structs | `O(N)` load & save | `O(N)` on disk |
+| 1 | **Dynamic Resizing Arrays** | `UserManager::users_`, `ItemCatalog::items_`, `MaxBidHeap`, `BiddingEngine::entries_`, `BidUndoArrayStack`, `ClosingArrayQueue`, `NotificationQueue::dispatchedInbox_`, `AuctionApp::transactions_`, `FileStorage` | `O(1)` index, `O(1)` amortized append, `O(n)` resize/delete | `O(N)` |
+| 2 | **General N-ary Tree (LCRS), Recursion & BFS** | `CategoryTree` (`CategoryNode`: `parent`, `firstChild`, `nextSibling`, 8 recursive helpers + `formatCategoryTreeBFS`), plus recursive Merge Sort & Binary Search | `O(N)` search/display/BFS, `O(K)` subtree collect, `O(H)` path | `O(N)` + `O(H)` stack |
+| 3 | **Binary Max-Heap (Priority Queue)** | `MaxBidHeap` in `BiddingEngine` (`src/BiddingEngine.cpp`: `push`, `peekMax`, `extractMax`, `removeBidById`) | `O(1)` peek max, `O(log m)` push/extract, `O(m)` remove-by-ID | `O(m)` per item |
+| 4 | **Linked Lists (Singly, Doubly & Circular)** | **Singly:** `WatchlistSinglyList` (`WatchlistNode`) · **Doubly:** `BidHistory` (`BidHistoryNode`: forward & reverse) · **Circular:** `FeaturedCircularList` (`FeaturedTickerNode`) | `O(1)` head/tail insert & ticker step; `O(n)` search/filter | `O(N)` |
+| 5 | **Stacks (Array & Linked List)** | `BidUndoArrayStack` (bid retraction/undo) & `AuditLinkedListStack` (`AuditStackNode`, Admin LIFO audit trail) in `BidHistory` | `O(1)` push/pop/peek; `O(K)` multi-user undo search | `O(N)` |
+| 6 | **Queues (Circular Array & Linked List)** | `ClosingArrayQueue` (expired auction closing), `AlertLinkedListQueue` (`AlertQueueNode`, FIFO alerts) in `NotificationQueue`, and BFS queue in `CategoryTree` | `O(1)` dequeue & linked enqueue; `O(Q)` dedup check | `O(Q)` |
+| 7 | **Sorting (Merge, Insertion, Bubble) & Binary Search** | `ItemCatalog` (`mergeSort`, `insertionSort`, `bubbleSort`, `sortItems`, recursive `binarySearchById`), `UserManager::exportAllUsers`, `AuctionApp::recommendItemsForBidder` | Merge `O(n log n)`, Insertion `O(n^2)`/`O(n)`, Bubble `O(n^2)`, BinSearch `O(log n)` | Merge `O(n)`, others `O(1)` |
+| 8 | **File Handling (`\|`-Delimited) & Node Classes** | `FileStorage` (`data/users.txt`, `categories.txt`, `items.txt`, `bids.txt`, `transactions.txt`, `notifications.txt`, `audit_logs.txt`) + 6 custom Node structs | `O(N)` load & save | `O(N)` on disk |
 
 ---
 

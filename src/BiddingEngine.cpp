@@ -83,30 +83,23 @@ public:
     int size() const { return size_; }
 };
 
-struct ItemHeapBucketNode {
-    int itemId;
-    MaxBidHeap* heap;
-    ItemHeapBucketNode* next;
-
-    ItemHeapBucketNode(int id, MaxBidHeap* h) : itemId(id), heap(h), next(nullptr) {}
+struct ItemHeapEntry {
+    int itemId = -1;
+    MaxBidHeap* heap = nullptr;
 };
 
-// Hash Map mapping each item ID to its MaxBidHeap.
+// Dynamic array mapping each item ID to its MaxBidHeap.
 class BiddingEngine {
 private:
-    static const int BUCKET_COUNT = 101;
-    ItemHeapBucketNode* buckets_[BUCKET_COUNT];
+    ItemHeapEntry* entries_;
+    int entryCount_;
+    int entryCapacity_;
     int nextBidId_;
-
-    int hashItemId(int itemId) const {
-        int mod = itemId % BUCKET_COUNT;
-        return (mod < 0) ? (mod + BUCKET_COUNT) : mod;
-    }
 
     MaxBidHeap* findHeap(int itemId) const {
         if (itemId <= 0) return nullptr;
-        for (ItemHeapBucketNode* cur = buckets_[hashItemId(itemId)]; cur; cur = cur->next) {
-            if (cur->itemId == itemId) return cur->heap;
+        for (int i = 0; i < entryCount_; i++) {
+            if (entries_[i].itemId == itemId) return entries_[i].heap;
         }
         return nullptr;
     }
@@ -115,11 +108,9 @@ private:
         MaxBidHeap* existing = findHeap(itemId);
         if (existing) return existing;
 
+        if (entryCount_ >= entryCapacity_) growArray(entries_, entryCount_, entryCapacity_);
         MaxBidHeap* h = new MaxBidHeap();
-        int idx = hashItemId(itemId);
-        ItemHeapBucketNode* node = new ItemHeapBucketNode(itemId, h);
-        node->next = buckets_[idx];
-        buckets_[idx] = node;
+        entries_[entryCount_++] = ItemHeapEntry{itemId, h};
         return h;
     }
 
@@ -139,23 +130,18 @@ private:
     }
 
 public:
-    BiddingEngine() : nextBidId_(1) {
-        for (int i = 0; i < BUCKET_COUNT; i++) buckets_[i] = nullptr;
+    BiddingEngine() : entryCount_(0), entryCapacity_(32), nextBidId_(1) {
+        entries_ = new ItemHeapEntry[entryCapacity_];
     }
 
-    ~BiddingEngine() { clear(); }
+    ~BiddingEngine() {
+        clear();
+        delete[] entries_;
+    }
 
     void clear() {
-        for (int i = 0; i < BUCKET_COUNT; i++) {
-            ItemHeapBucketNode* cur = buckets_[i];
-            while (cur) {
-                ItemHeapBucketNode* next = cur->next;
-                delete cur->heap;
-                delete cur;
-                cur = next;
-            }
-            buckets_[i] = nullptr;
-        }
+        for (int i = 0; i < entryCount_; i++) delete entries_[i].heap;
+        entryCount_ = 0;
         nextBidId_ = 1;
     }
 
